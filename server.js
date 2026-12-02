@@ -11,6 +11,7 @@ const helmet = require('helmet');
 const bcrypt = require('bcryptjs');
 const pgSession = require('connect-pg-simple')(session);
 const db = require('./db');
+const push = require('./services/push');
 const { DEFAULT_PRINTER_COST_SETTINGS, normalizeSettings, calculatePrintCost } = require('./services/printCost');
 
 const hasDatabaseConfig = process.env.DATABASE_URL || (
@@ -44,8 +45,10 @@ const UPLOAD_QUOTA_BYTES = Number(process.env.UPLOAD_QUOTA_BYTES) || 10 * 1024 *
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 const PASSWORD_RESET_MIGRATION = '2026-09-02-reset-default-passwords';
+const DEFAULT_PASSWORD = '1234';
 const PRINT_COST_MIGRATION = '2026-09-10-print-costs';
 const MODEL_UPLOAD_MIGRATION = '2026-09-25-model-uploads';
+const BASIL_USERNAME_MIGRATION = '2026-12-03-rename-basel-to-basil';
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -146,12 +149,20 @@ async function runMigrations() {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [PASSWORD_RESET_MIGRATION]);
+    // Basil's account was created with the username 'Basel' while the app shows and
+    // logs in as 'Basil'; align the username with the name everyone uses.
+    const basilMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [BASIL_USERNAME_MIGRATION]);
+    if (!basilMigration.rowCount) {
+      await client.query(`UPDATE users SET username='Basil'
+        WHERE username='Basel' AND NOT EXISTS (SELECT 1 FROM users WHERE LOWER(username)='basil')`);
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [BASIL_USERNAME_MIGRATION]);
+    }
     const existing = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [PASSWORD_RESET_MIGRATION]);
     if (!existing.rowCount) {
-      const passwordHash = await bcrypt.hash('1234', 12);
+      const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 12);
       await client.query(
         'UPDATE users SET password_hash=$1 WHERE username = ANY($2::text[])',
-        [passwordHash, ['Abdullah', 'Basel', 'Saleh', 'Rocks']]
+        [passwordHash, ['Abdullah', 'Basil', 'Saleh', 'Rocks']]
       );
       await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [PASSWORD_RESET_MIGRATION]);
     }
@@ -337,6 +348,10 @@ const notificationText = {
   became_admin: {
     en: () => ({ title: 'You are Admin', message: 'Admin access has been transferred to you.' }),
     ar: () => ({ title: 'أنت المدير الآن', message: 'تم نقل صلاحية المدير إليك.' })
+  },
+  password_reset: {
+    en: () => ({ title: 'Password reset', message: 'The Admin reset your password to the default. Please change it from your account settings.' }),
+    ar: () => ({ title: 'إعادة تعيين كلمة المرور', message: 'أعاد المدير كلمة مرورك إلى الافتراضية. غيّرها من إعدادات حسابك.' })
   }
 };
 
@@ -351,6 +366,12 @@ async function addNotification(client, { userId = null, type, params = {}, entit
   await client.query(`INSERT INTO notifications
     (user_id, title, message, type, related_entity_id, created_by)
     VALUES ($1,$2,$3,$4,$5,$6)`, [userId, title, message, type, entityId, createdBy]);
+  if (userId) {
+    db.afterCommit(client, () => {
+      push.sendToUser(db, userId, { title, body: message, lang, tag: type })
+        .catch((error) => console.error('Push delivery failed:', error));
+    });
+  }
 }
 
 async function notifyAll(client, payload) {
@@ -388,7 +409,7 @@ app.post('/api/login', asyncRoute(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
-  const { rows } = await db.query('SELECT * FROM users WHERE LOWER(username)=LOWER($1)', [username]);
+  const { rows } = await db.query('SELECT * FROM users WHERE LOWER(username)=LOWER($1) OR LOWER(display_name)=LOWER($1)', [username]);
   const user = rows[0];
   const success = Boolean(user && await bcrypt.compare(password, user.password_hash));
   await db.query(`INSERT INTO login_history (user_id, username_attempted, success, ip_address)
@@ -896,6 +917,41 @@ app.post('/api/history/:id/requeue', auth, adminOnly, asyncRoute(async (req, res
   res.status(201).json(result.rows[0]);
 }));
 
+app.get('/api/push/public-key', auth, (_req, res) => {
+  const publicKey = push.getPublicKey();
+  if (!publicKey) return res.status(503).json({ error: 'Push notifications are not available' });
+  res.json({ publicKey });
+});
+
+app.post('/api/push/subscribe', auth, asyncRoute(async (req, res) => {
+  const sub = push.validateSubscription(req.body?.subscription);
+  if (!sub) return res.status(400).json({ error: 'Invalid push subscription' });
+  const userAgent = String(req.get('user-agent') || '').slice(0, 300);
+  // A device belongs to whoever is signed in on it now.
+  await db.query(`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+    VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh,
+      auth=EXCLUDED.auth, user_agent=EXCLUDED.user_agent`,
+  [req.session.userId, sub.endpoint, sub.p256dh, sub.auth, userAgent]);
+  res.json({ ok: true });
+}));
+
+app.post('/api/push/unsubscribe', auth, asyncRoute(async (req, res) => {
+  const endpoint = String(req.body?.endpoint || '');
+  if (endpoint) await db.query('DELETE FROM push_subscriptions WHERE endpoint=$1 AND user_id=$2', [endpoint, req.session.userId]);
+  res.json({ ok: true });
+}));
+
+app.post('/api/push/test', auth, asyncRoute(async (req, res) => {
+  const { rows } = await db.query('SELECT language FROM users WHERE id=$1', [req.session.userId]);
+  const lang = rows[0]?.language === 'en' ? 'en' : 'ar';
+  const text = lang === 'en'
+    ? { title: 'ROCKS', body: 'Notifications are working on this device.' }
+    : { title: 'ROCKS', body: 'الإشعارات تعمل على هذا الجهاز.' };
+  const delivered = await push.sendToUser(db, req.session.userId, { ...text, lang, tag: 'test' });
+  res.json({ ok: true, delivered });
+}));
+
 app.get('/api/notifications', auth, asyncRoute(async (req, res) => {
   const user = await currentUser(req.session.userId);
   const query = user.is_admin
@@ -1005,6 +1061,20 @@ app.post('/api/admin/transfer', auth, adminOnly, asyncRoute(async (req,res) => {
   res.json({ ok:true });
 }));
 
+app.post('/api/admin/users/:id/reset-password', auth, adminOnly, asyncRoute(async (req,res) => {
+  const targetId = Number(req.params.id);
+  const target = (await db.query('SELECT id FROM users WHERE id=$1', [targetId])).rows[0];
+  if (!target) return res.status(404).json({ error:'User not found' });
+  const hash = await bcrypt.hash(DEFAULT_PASSWORD, 12);
+  const client = await db.getClient();
+  try { await client.query('BEGIN');
+    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [hash, targetId]);
+    if (targetId !== req.user.id) await addNotification(client, { userId:targetId, type:'password_reset', createdBy:req.user.id });
+    await client.query('COMMIT');
+  } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+  res.json({ ok:true });
+}));
+
 app.get('/api/admin/export', auth, adminOnly, asyncRoute(async (_req,res) => {
   const tables = ['users','admin_permissions','app_settings','filaments','queue_items','queue_logs','current_print','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments'];
   const data = {};
@@ -1067,6 +1137,11 @@ app.use((error, _req, res, _next) => {
 
 async function start() {
   await runMigrations();
+  try {
+    await push.initPush(db);
+  } catch (error) {
+    console.error('Push notifications disabled:', error.message);
+  }
   app.listen(PORT, () => console.log(`Print Hub running at http://localhost:${PORT}`));
 }
 

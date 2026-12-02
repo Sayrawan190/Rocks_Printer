@@ -1,77 +1,61 @@
 import { useApp } from '../AppContext.jsx';
 import { fmtDate, fmtNum } from '../i18n.js';
-import { Badge, Empty, ImageThumb } from './Shared.jsx';
+import { Avatar, Badge, Empty, IconButton, ImageThumb } from './Shared.jsx';
 import HistoryForm from '../forms/HistoryForm.jsx';
 import HistoryDeleteForm from '../forms/HistoryDeleteForm.jsx';
 import HistoryRequeueForm from '../forms/HistoryRequeueForm.jsx';
 import CostCell from './CostCell.jsx';
+import Icon from './Icon.jsx';
 
-export default function HistoryTable({ items, compact = false, onDone }) {
+export default function HistoryList({ items, compact = false, onDone }) {
   const { t, language, me, openModal } = useApp();
-  if (!items.length) return <Empty title={t('noHistory')} />;
+  if (!items.length) return <Empty icon="history" title={t('noHistory')} />;
   const canManage = !compact && onDone;
 
-  function openEdit(record) {
-    openModal(t('edit'), <HistoryForm record={record} onDone={onDone} />);
-  }
-  function openDelete(record) {
-    openModal(t('delete'), <HistoryDeleteForm record={record} onDone={onDone} />);
-  }
-  function openRequeue(record) {
-    openModal(t('requeue'), <HistoryRequeueForm record={record} onDone={onDone} />);
-  }
-
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t('product')}</th>
-            <th>{t('owner')}</th>
-            <th>{t('filament')}</th>
-            <th>{t('result')}</th>
-            <th>{t('gramsUsed')}</th>
-            <th>{t('duration')}</th>
-            <th>{t('cost')}</th>
-            <th>{t('date')}</th>
-            {!compact && <><th>{t('note')}</th><th>{t('finishedBy')}</th></>}
-            {canManage && <th>{t('actions')}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((i) => (
-            <tr key={i.id}>
-              <td>
-                <div className="product-cell">
-                  <ImageThumb url={i.image_url} />
-                  <strong>{i.product_name}</strong>
+    <div className="list">
+      {items.map((i) => {
+        const canEdit = canManage && (me.is_admin || i.owner_id === me.id);
+        const canRequeue = canManage && me.is_admin;
+        return (
+          <article key={i.id} className={`list-card result-${String(i.result).toLowerCase()}`}>
+            <div className="lc-row">
+              <ImageThumb url={i.image_url} />
+              <div className="lc-main">
+                <div className="lc-title">
+                  <h3>{i.product_name}</h3>
+                  <Badge value={i.result} />
                 </div>
-              </td>
-              <td>{i.owner_name}</td>
-              <td>{i.filament_name || '—'}<br /><small className="muted">{i.filament_color || ''}</small></td>
-              <td><Badge value={i.result} /></td>
-              <td>{fmtNum(i.grams, language, 1)}g</td>
-              <td>{fmtNum(i.duration_minutes, language)} {t('minutes')}</td>
-              <td><CostCell record={i} /></td>
-              <td>{fmtDate(i.finished_at, language, true)}</td>
-              {!compact && <><td>{i.note || '—'}</td><td>{i.finished_by_name || '—'}</td></>}
-              {canManage && (
-                <td>
-                  <div className="row-actions">
-                    {me.is_admin && <button className="btn secondary small" onClick={() => openRequeue(i)}>{t('requeue')}</button>}
-                    {(me.is_admin || i.owner_id === me.id) && (
-                      <>
-                        <button className="btn secondary small" onClick={() => openEdit(i)}>{t('edit')}</button>
-                        <button className="btn danger outline small" onClick={() => openDelete(i)}>{t('delete')}</button>
-                      </>
-                    )}
-                  </div>
-                </td>
+                <div className="lc-meta">
+                  <span><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
+                  <span><Icon name="spool" size={14} />{i.filament_name || '—'}{i.filament_color ? ` · ${i.filament_color}` : ''}</span>
+                </div>
+              </div>
+            </div>
+            <div className="lc-facts">
+              <div><small>{t('gramsUsed')}</small><b>{fmtNum(i.grams, language, 1)}g</b></div>
+              <div><small>{t('duration')}</small><b>{fmtNum(i.duration_minutes, language)} {t('minutes')}</b></div>
+              <div><small>{t('cost')}</small><CostCell record={i} /></div>
+            </div>
+            {!compact && (i.note || i.finished_by_name) && (
+              <p className="lc-note">
+                {i.note && <span>{i.note}</span>}
+                {i.finished_by_name && <small>{t('finishedBy')}: {i.finished_by_name}</small>}
+              </p>
+            )}
+            <div className="lc-foot">
+              <time>{fmtDate(i.finished_at, language, true)}</time>
+              {(canEdit || canRequeue) && (
+                <div className="row-actions">
+                  {canRequeue && <IconButton icon="refresh" label={t('requeue')} onClick={() => openModal(t('requeue'), <HistoryRequeueForm record={i} onDone={onDone} />)} />}
+                  {canEdit && <IconButton icon="edit" label={t('edit')} onClick={() => openModal(t('edit'), <HistoryForm record={i} onDone={onDone} />)} />}
+                  {canEdit && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => openModal(t('delete'), <HistoryDeleteForm record={i} onDone={onDone} />)} />}
+                </div>
               )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

@@ -24,7 +24,7 @@ RESTART IDENTITY CASCADE;
 INSERT INTO users (username, display_name, password_hash, language)
 VALUES
   ('Abdullah', 'Abdullah', crypt('1234', gen_salt('bf')), 'en'),
-  ('Basel', 'Basil', crypt('1234', gen_salt('bf')), 'en'),
+  ('Basil', 'Basil', crypt('1234', gen_salt('bf')), 'en'),
   ('Saleh', 'Saleh', crypt('1234', gen_salt('bf')), 'en'),
   ('Rocks', 'Rocks', crypt('1234', gen_salt('bf')), 'en');
 
@@ -41,7 +41,7 @@ INSERT INTO filaments (id, name, material, color, color_hex, total_grams, remain
 SELECT 1, 'Filament #1 - Black', 'PLA', 'Black', '#111827', 1000, 808.42,
        COALESCE(jsonb_agg(id ORDER BY id), '[]'::jsonb), NULL, DATE '2026-06-30', 'Imported inventory spool #1. Excel total consumption: 191.58 g.'
 FROM users
-WHERE username IN ('Abdullah', 'Saleh', 'Basel');
+WHERE username IN ('Abdullah', 'Saleh', 'Basil');
 
 INSERT INTO filaments (id, name, material, color, color_hex, total_grams, remaining_grams, owners, price_sar, purchase_date, notes)
 SELECT 2, 'Filament #2 - Black', 'PLA', 'Black', '#111827', 1000, 43.32,
@@ -59,13 +59,13 @@ INSERT INTO filaments (id, name, material, color, color_hex, total_grams, remain
 SELECT 4, 'Filament #4 - Black', 'PLA', 'Black', '#111827', 1000, 0.00,
        COALESCE(jsonb_agg(id ORDER BY id), '[]'::jsonb), NULL, DATE '2026-06-30', 'Imported inventory spool #4. Excel total consumption: 1002.99 g. Excel reported remaining -2.99 g; stored as 0.00 g to satisfy the schema constraint.'
 FROM users
-WHERE username IN ('Basel');
+WHERE username IN ('Basil');
 
 INSERT INTO filaments (id, name, material, color, color_hex, total_grams, remaining_grams, owners, price_sar, purchase_date, notes)
 SELECT 5, 'Filament #5 - White', 'PLA', 'White', '#f8fafc', 60, 10.77,
        COALESCE(jsonb_agg(id ORDER BY id), '[]'::jsonb), NULL, DATE '2026-06-24', 'Imported inventory spool #5. Excel total consumption: 49.23 g.'
 FROM users
-WHERE username IN ('Abdullah', 'Saleh', 'Basel');
+WHERE username IN ('Abdullah', 'Saleh', 'Basil');
 
 INSERT INTO filaments (id, name, material, color, color_hex, total_grams, remaining_grams, owners, price_sar, purchase_date, notes)
 SELECT 6, 'Filament #6 - Skin', 'PLA', 'Skin', '#e8b894', 1000, 1000.00,
@@ -129,11 +129,11 @@ WHERE username IN ('Abdullah', 'Saleh');
 
 INSERT INTO queue_items (id, owner_id, product_name, filament_id, model_link, image_url, estimated_grams, estimated_duration_minutes, priority, notes, status, position, added_at, updated_at)
 SELECT 1, id, 'Porsche 911', 4, 'https://drive.google.com/open?id=1ifBpnW44zzzC3Sb39UOA2QSHCgJ4GCJM', NULL, 77.14, 240, 'Normal', 'Imported queue status: تمت الطباعة.', 'Done', 0, TIMESTAMPTZ '2026-07-02 00:53:31+03', TIMESTAMPTZ '2026-07-02 00:53:31+03'
-FROM users WHERE username = 'Basel';
+FROM users WHERE username = 'Basil';
 
 INSERT INTO queue_items (id, owner_id, product_name, filament_id, model_link, image_url, estimated_grams, estimated_duration_minutes, priority, notes, status, position, added_at, updated_at)
 SELECT 2, id, 'Minimal Remote Stand', 4, 'https://drive.google.com/open?id=1GehEYDO8lOfmDP1Sdwn7iApPC6V1gzsS', NULL, 119.51, 240, 'Normal', 'Imported queue status: تمت الطباعة.', 'Done', 0, TIMESTAMPTZ '2026-07-02 00:58:17+03', TIMESTAMPTZ '2026-07-02 00:58:17+03'
-FROM users WHERE username = 'Basel';
+FROM users WHERE username = 'Basil';
 
 INSERT INTO queue_items (id, owner_id, product_name, filament_id, model_link, image_url, estimated_grams, estimated_duration_minutes, priority, notes, status, position, added_at, updated_at)
 SELECT 3, id, 'CR7 Card', 3, 'https://drive.google.com/open?id=1CAF3WWvVh4HSm4lzxxZMKhuHjuIz4fT8', NULL, 21.73, 156, 'Normal', 'Imported queue status: تمت الطباعة.', 'Done', 0, TIMESTAMPTZ '2026-07-04 00:14:45+03', TIMESTAMPTZ '2026-07-04 00:14:45+03'
@@ -837,7 +837,7 @@ SELECT 73, 1, 'Porsche 911', u.id, 4, f.name, 'Black', 4.36, 'Canceled', 50,
        NULL, NULL, 'على 4%', u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 74, 1, 'Porsche 911', u.id, 4, f.name, 'Black', 77.14, 'Completed', 646,
@@ -846,7 +846,7 @@ SELECT 74, 1, 'Porsche 911', u.id, 4, f.name, 'Black', 77.14, 'Completed', 646,
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 75, 2, 'remote stand', u.id, 4, f.name, 'Black', 119.51, 'Completed', 287,
@@ -855,7 +855,7 @@ SELECT 75, 2, 'remote stand', u.id, 4, f.name, 'Black', 119.51, 'Completed', 287
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 76, NULL, 'Porsche GT3', u.id, 4, f.name, 'Black', 108, 'Completed', 898,
@@ -864,7 +864,7 @@ SELECT 76, NULL, 'Porsche GT3', u.id, 4, f.name, 'Black', 108, 'Completed', 898,
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 77, NULL, 'Enterway part1', u.id, 4, f.name, 'Black', 130.81, 'Completed', 342,
@@ -873,7 +873,7 @@ SELECT 77, NULL, 'Enterway part1', u.id, 4, f.name, 'Black', 130.81, 'Completed'
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 78, NULL, 'Enterway part2', u.id, 4, f.name, 'Black', 89.82, 'Completed', 241,
@@ -882,7 +882,7 @@ SELECT 78, NULL, 'Enterway part2', u.id, 4, f.name, 'Black', 89.82, 'Completed',
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 79, NULL, 'Souls of cinder', u.id, 4, f.name, 'Black', 125, 'Completed', 828,
@@ -891,7 +891,7 @@ SELECT 79, NULL, 'Souls of cinder', u.id, 4, f.name, 'Black', 125, 'Completed', 
        NULL, NULL, NULL, u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO print_history (id, queue_id, product_name, owner_id, filament_id, filament_name, filament_color, grams, result, duration_minutes, started_at, finished_at, model_link, image_url, note, started_by, finished_by)
 SELECT 80, NULL, 'Controller Throne', u.id, 4, f.name, 'Black', 348.35, 'Completed', 2013,
@@ -900,7 +900,7 @@ SELECT 80, NULL, 'Controller Throne', u.id, 4, f.name, 'Black', 348.35, 'Complet
        NULL, NULL, 'Result was missing and assumed Completed.', u.id, u.id
 FROM users u
 JOIN filaments f ON f.id = 4
-WHERE u.username = 'Basel';
+WHERE u.username = 'Basil';
 
 INSERT INTO filament_logs (filament_id, history_id, product_name, owner_id, grams, result, note, created_at)
 SELECT filament_id, id, product_name, owner_id, grams, result, note, finished_at

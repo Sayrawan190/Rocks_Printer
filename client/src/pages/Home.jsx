@@ -2,33 +2,59 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtNum, fmtDate } from '../i18n.js';
-import { Badge, Empty, Loader, SummaryRow } from '../components/Shared.jsx';
-import HistoryTable from '../components/HistoryTable.jsx';
+import { Avatar, Badge, Loader, StatCard } from '../components/Shared.jsx';
+import { LogoMark } from '../components/Brand.jsx';
+import Icon from '../components/Icon.jsx';
+import HistoryList from '../components/HistoryList.jsx';
+import AppPromo from '../components/AppPromo.jsx';
 import FinishForm from '../forms/FinishForm.jsx';
 
-function Countdown({ current }) {
-  const [label, setLabel] = useState('--:--:--');
+function timing(current) {
+  const now = current.status === 'Paused' && current.paused_at ? new Date(current.paused_at).getTime() : Date.now();
+  const start = new Date(current.started_at).getTime();
+  const end = new Date(current.ends_at).getTime();
+  const remaining = Math.max(0, end - now);
+  const total = Math.max(1, end - start);
+  const progress = Math.min(1, Math.max(0, 1 - remaining / total));
+  return { remaining, progress };
+}
+
+function clock(ms) {
+  const hours = Math.floor(ms / 3600000);
+  const minutes = Math.floor((ms % 3600000) / 60000);
+  const seconds = Math.floor((ms % 60000) / 1000);
+  return [hours, minutes, seconds].map((v) => String(v).padStart(2, '0')).join(':');
+}
+
+function ProgressRing({ current }) {
+  const { t } = useApp();
+  const [state, setState] = useState(() => timing(current));
+
   useEffect(() => {
-    if (!current) { setLabel('--:--:--'); return; }
-    function tick() {
-      let ms = current.status === 'Paused'
-        ? new Date(current.ends_at) - new Date(current.paused_at)
-        : new Date(current.ends_at) - Date.now();
-      ms = Math.max(0, ms);
-      const hours = Math.floor(ms / 3600000);
-      const minutes = Math.floor((ms % 3600000) / 60000);
-      const seconds = Math.floor((ms % 60000) / 1000);
-      setLabel([hours, minutes, seconds].map((v) => String(v).padStart(2, '0')).join(':'));
-    }
-    tick();
-    const id = setInterval(tick, 1000);
+    setState(timing(current));
+    const id = setInterval(() => setState(timing(current)), 1000);
     return () => clearInterval(id);
   }, [current]);
-  return <div className="countdown">{label}</div>;
+
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className={`ring${current.status === 'Paused' ? ' paused' : ''}`}>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle className="ring-track" cx="60" cy="60" r={r} />
+        <circle className="ring-fill" cx="60" cy="60" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - state.progress)} />
+      </svg>
+      <div className="ring-center">
+        <strong className="countdown" dir="ltr">{clock(state.remaining)}</strong>
+        <small>{t('timeRemaining')}</small>
+        <span className="ring-percent" dir="ltr">{Math.round(state.progress * 100)}%</span>
+      </div>
+    </div>
+  );
 }
 
 function CurrentCard({ current, onChanged }) {
-  const { t, me, language, toast, openModal, closeModal } = useApp();
+  const { t, me, language, toast, openModal, navigate } = useApp();
 
   async function pauseResume(action) {
     try {
@@ -45,44 +71,50 @@ function CurrentCard({ current, onChanged }) {
 
   if (!current) {
     return (
-      <section className="card current-card">
-        <div className="section-title">
-          <h3>{t('currentPrinting')}</h3>
-          <Badge value="Idle" />
-        </div>
-        <Empty title={t('noActivePrint')} text={t('queueHint')} />
+      <section className="hero-card idle">
+        <div className="hero-glow" aria-hidden="true" />
+        <div className="idle-mark"><LogoMark size={64} /></div>
+        <p className="eyebrow">{t('printerStatus')}</p>
+        <h2>{t('printerReady')}</h2>
+        <p className="muted">{t('queueHint')}</p>
+        <button className="btn primary" type="button" onClick={() => navigate('queue')}>
+          <Icon name="queue" /> {t('goToQueue')}
+        </button>
       </section>
     );
   }
 
   return (
-    <section className="card current-card">
-      <div className="current-top">
+    <section className={`hero-card status-${String(current.status).toLowerCase()}`}>
+      <div className="hero-glow" aria-hidden="true" />
+      {current.image_url && <img className="hero-image" src={current.image_url} alt="" />}
+      <div className="hero-head">
         <div>
-          <p className="eyebrow">{t('currentPrinting').toUpperCase()}</p>
+          <p className="eyebrow live"><span className="live-dot" />{t('nowPrinting')}</p>
           <h2>{current.product_name}</h2>
+          <p className="hero-owner"><Avatar name={current.owner_name} size="xs" />{current.owner_name}</p>
         </div>
         <Badge value={current.status} />
       </div>
-      {current.image_url && <img className="item-image" src={current.image_url} alt="" />}
-      <Countdown current={current} />
-      <p className="muted">{t('timeRemaining')}</p>
+
+      <ProgressRing current={current} />
+
       <div className="detail-grid">
-        <div><small>{t('owner')}</small><b>{current.owner_name}</b></div>
         <div><small>{t('filament')}</small><b>{current.filament_name || '—'}</b></div>
         <div><small>{t('estimatedGrams')}</small><b>{fmtNum(current.estimated_grams, language, 1)}g</b></div>
-        <div><small>{t('started')}</small><b>{fmtDate(current.started_at, language, true)}</b></div>
-        <div><small>{t('estimatedFinish')}</small><b>{fmtDate(current.ends_at, language, true)}</b></div>
         <div><small>{t('duration')}</small><b>{fmtNum(current.duration_minutes, language)} {t('minutes')}</b></div>
+        <div><small>{t('started')}</small><b>{fmtDate(current.started_at, language, true)}</b></div>
+        <div className="span-2"><small>{t('estimatedFinish')}</small><b>{fmtDate(current.ends_at, language, true)}</b></div>
       </div>
+
       {me?.is_admin && (
-        <div className="current-actions">
+        <div className="hero-actions">
           {current.status === 'Paused'
-            ? <button className="btn success" onClick={() => pauseResume('resume')}>{t('resume')}</button>
-            : <button className="btn warning" onClick={() => pauseResume('pause')}>{t('pause')}</button>}
-          <button className="btn primary" onClick={() => openFinish('Completed')}>{t('finish')}</button>
-          <button className="btn danger outline" onClick={() => openFinish('Failed')}>{t('fail')}</button>
-          <button className="btn danger outline" onClick={() => openFinish('Canceled')}>{t('cancel')}</button>
+            ? <button className="btn success" type="button" onClick={() => pauseResume('resume')}><Icon name="play" size={16} />{t('resume')}</button>
+            : <button className="btn warning" type="button" onClick={() => pauseResume('pause')}><Icon name="pause" size={16} />{t('pause')}</button>}
+          <button className="btn primary" type="button" onClick={() => openFinish('Completed')}><Icon name="check" size={18} />{t('finish')}</button>
+          <button className="btn danger outline" type="button" onClick={() => openFinish('Failed')}><Icon name="alert" size={18} />{t('fail')}</button>
+          <button className="btn ghost" type="button" onClick={() => openFinish('Canceled')}><Icon name="x" size={18} />{t('cancel')}</button>
         </div>
       )}
     </section>
@@ -90,7 +122,7 @@ function CurrentCard({ current, onChanged }) {
 }
 
 export default function Home() {
-  const { t, language, toast } = useApp();
+  const { t, me, language, toast, navigate } = useApp();
   const [data, setData] = useState(null);
 
   const load = useCallback(async () => {
@@ -104,28 +136,42 @@ export default function Home() {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Loader />;
-  const current = data.current;
+  const p = data.profile;
 
   return (
-    <>
-      <div className="grid two-col">
-        <CurrentCard current={current} onChanged={load} />
-        <section className="card">
+    <div className="home">
+      <div className="greeting">
+        <p className="muted">{t('welcome')},</p>
+        <h2>{me?.display_name}</h2>
+      </div>
+
+      <AppPromo />
+
+      <div className="home-grid">
+        <CurrentCard current={data.current} onChanged={load} />
+
+        <section className="section">
           <div className="section-title"><h3>{t('yourSummary')}</h3></div>
-          <div className="bar-list">
-            <SummaryRow label={t('requests')} value={data.profile.total_requests} />
-            <SummaryRow label={t('activeQueue')} value={data.profile.active_queue} />
-            <SummaryRow label={t('totalPrints')} value={data.profile.total_prints} />
-            <SummaryRow label={t('successful')} value={data.profile.successful} />
-            <SummaryRow label={t('failedPrints')} value={data.profile.failed} />
-            <SummaryRow label={t('gramsUsed')} value={`${fmtNum(data.profile.grams, language, 1)}g`} />
+          <div className="stats-grid compact">
+            <StatCard label={t('activeQueue')} value={fmtNum(p.active_queue, language)} icon="queue" tone="accent" />
+            <StatCard label={t('totalPrints')} value={fmtNum(p.total_prints, language)} icon="printer" />
+            <StatCard label={t('successful')} value={fmtNum(p.successful, language)} icon="check" tone="good" />
+            <StatCard label={t('failedPrints')} value={fmtNum(p.failed, language)} icon="alert" tone="bad" />
+            <StatCard label={t('requests')} value={fmtNum(p.total_requests, language)} icon="layers" />
+            <StatCard label={t('gramsUsed')} value={`${fmtNum(p.grams, language, 1)}g`} icon="spool" />
           </div>
         </section>
       </div>
-      <section className="card" style={{ marginTop: 17 }}>
-        <div className="section-title"><h3>{t('recentPrints')}</h3></div>
-        <HistoryTable items={data.recent} compact />
+
+      <section className="section">
+        <div className="section-title">
+          <h3>{t('recentPrints')}</h3>
+          <button className="text-btn" type="button" onClick={() => navigate('history')}>
+            {t('history')} <Icon name="chevron" size={16} className="flip-rtl" />
+          </button>
+        </div>
+        <HistoryList items={data.recent} compact />
       </section>
-    </>
+    </div>
   );
 }

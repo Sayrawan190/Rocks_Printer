@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate, fmtMoney } from '../i18n.js';
-import { Badge, Empty, FilterSelect, Loader, PageHead, StatCard } from '../components/Shared.jsx';
+import { Badge, Empty, FilterDate, FilterSelect, IconButton, Loader, PageHead, SearchBox, StatCard } from '../components/Shared.jsx';
+import Icon from '../components/Icon.jsx';
 import MaintenanceForm from '../forms/MaintenanceForm.jsx';
 
 const TYPES = ['Maintenance', 'Repair', 'Purchased Part', 'Upgrade', 'Cleaning', 'Calibration', 'Consumable Purchase', 'Other'];
@@ -64,65 +65,72 @@ export default function Maintenance() {
   return (
     <>
       <PageHead
-        title={t('maintenanceTitle')}
         subtitle={t('maintenanceSubtitle')}
-        action={me.is_admin ? <button className="btn primary" onClick={openAdd}>+ {t('addMaintenance')}</button> : null}
+        action={me.is_admin ? <button className="btn primary" onClick={openAdd}><Icon name="plus" />{t('addMaintenance')}</button> : null}
       />
-      <div className="stats-grid grid">
-        <StatCard label={t('maintenanceCost')} value={`${fmtMoney(total, 2)} ${t('sar')}`} />
-        <StatCard label={t('repairs')} value={repairs} />
-        <StatCard label={t('upgrades')} value={upgrades} />
-        <StatCard label={t('totalConsumed')} value={`${fmtMoney(consumables, 2)} ${t('sar')}`} />
-        {users.map((u) => (
-          <StatCard key={u.id} label={`${t('totalPaid')} · ${u.display_name}`} value={`${fmtMoney(paid(u.display_name), 2)} ${t('sar')}`} />
-        ))}
-        <StatCard label={t('mostExpensive')} value={expensive ? `${expensive.title} · ${fmtMoney(expensive.total_cost, 2)} ${t('sar')}` : '—'} />
-      </div>
-      <div className="toolbar" style={{ marginTop: 20 }}>
-        <div className="search-box">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} />
+
+      <section className="feature-stat">
+        <div>
+          <p className="eyebrow">{t('maintenanceCost')}</p>
+          <strong className="feature-value" dir="ltr">{fmtMoney(total, 2)} <small>{t('sar')}</small></strong>
+          {expensive && <p className="muted">{t('mostExpensive')}: {expensive.title} · {fmtMoney(expensive.total_cost, 2)} {t('sar')}</p>}
         </div>
-        <FilterSelect value={type} onChange={setType} list={TYPES} allLabel={t('allTypes')} labelFor={(v) => t(v.toLowerCase())} />
-        <FilterSelect value={user} onChange={setUser} list={users.map((u) => u.display_name)} allLabel={t('responsible')} />
-        <input type="date" style={{ width: 'auto' }} value={date} onChange={(e) => setDate(e.target.value)} />
+      </section>
+
+      <div className="stats-grid scroll-x">
+        <StatCard label={t('repairs')} value={repairs} icon="wrench" />
+        <StatCard label={t('upgrades')} value={upgrades} icon="up" />
+        <StatCard label={t('totalConsumed')} value={`${fmtMoney(consumables, 2)} ${t('sar')}`} icon="coins" />
+        {users.map((u) => (
+          <StatCard key={u.id} label={`${t('totalPaid')} · ${u.display_name}`} value={`${fmtMoney(paid(u.display_name), 2)} ${t('sar')}`} icon="user" />
+        ))}
       </div>
-      {!filtered.length ? <Empty title={t('noMaintenance')} /> : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t('title')}</th>
-                <th>{t('type')}</th>
-                <th>{t('date')}</th>
-                <th>{t('cost')}</th>
-                <th>{t('responsible')}</th>
-                <th>{t('store')}</th>
-                <th>{t('actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((i) => (
-                <tr key={i.id}>
-                  <td><strong>{i.title}</strong><br /><small className="muted">{i.description || ''}</small></td>
-                  <td><Badge value={i.type} /></td>
-                  <td>{fmtDate(i.maintenance_date, language)}</td>
-                  <td>{fmtMoney(i.total_cost, 2)} {t('sar')}</td>
-                  <td>{i.payments.map((p) => <span key={p.user_id}>{p.user_name}: {fmtMoney(p.amount, 2)}<br /></span>)}</td>
-                  <td>{i.store_name || '—'}</td>
-                  <td>
-                    <div className="row-actions">
-                      {me.is_admin && (
-                        <>
-                          <button className="btn secondary small" onClick={() => openEdit(i)}>{t('edit')}</button>
-                          <button className="btn danger outline small" onClick={() => handleDelete(i.id)}>{t('delete')}</button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+      <div className="toolbar">
+        <SearchBox value={search} onChange={setSearch} />
+        <div className="filter-row">
+          <FilterSelect value={type} onChange={setType} list={TYPES} allLabel={t('allTypes')} labelFor={(v) => t(v.toLowerCase())} />
+          <FilterSelect value={user} onChange={setUser} list={users.map((u) => u.display_name)} allLabel={t('responsible')} />
+          <FilterDate value={date} onChange={setDate} />
+        </div>
+      </div>
+
+      {!filtered.length ? <Empty icon="wrench" title={t('noMaintenance')} /> : (
+        <div className="list">
+          {filtered.map((i) => (
+            <article key={i.id} className="list-card">
+              <div className="lc-row">
+                <span className="lc-icon"><Icon name="wrench" /></span>
+                <div className="lc-main">
+                  <div className="lc-title">
+                    <h3>{i.title}</h3>
+                    <strong className="lc-amount" dir="ltr">{fmtMoney(i.total_cost, 2)} <small>{t('sar')}</small></strong>
+                  </div>
+                  {i.description && <p className="muted clamp-2">{i.description}</p>}
+                </div>
+              </div>
+              {i.payments.length > 0 && (
+                <div className="pay-row">
+                  {i.payments.map((p) => (
+                    <span key={p.user_id} className="pay-chip">{p.user_name} <b dir="ltr">{fmtMoney(p.amount, 2)}</b></span>
+                  ))}
+                </div>
+              )}
+              <div className="lc-foot">
+                <span className="lc-foot-meta">
+                  <Badge value={i.type} />
+                  <time>{fmtDate(i.maintenance_date, language)}</time>
+                  {i.store_name && <span className="muted">· {i.store_name}</span>}
+                </span>
+                {me.is_admin && (
+                  <div className="row-actions">
+                    <IconButton icon="edit" label={t('edit')} onClick={() => openEdit(i)} />
+                    <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       )}
     </>

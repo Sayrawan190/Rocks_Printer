@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate, fmtNum } from '../i18n.js';
-import { Badge, Empty, FilterSelect, ImageThumb, Loader, PageHead } from '../components/Shared.jsx';
+import { Avatar, Badge, Empty, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
+import Icon from '../components/Icon.jsx';
 import QueueForm from '../forms/QueueForm.jsx';
 
 export default function Queue() {
@@ -64,84 +65,81 @@ export default function Queue() {
   }
 
   if (!items) return <Loader />;
+  const pendingIds = items.filter((i) => i.status === 'Pending').map((i) => i.id);
 
   return (
     <>
       <PageHead
-        title={t('queueTitle')}
         subtitle={t('queueSubtitle')}
-        action={<button className="btn primary" onClick={openAdd}>+ {t('addRequest')}</button>}
+        action={<button className="btn primary desktop-only" onClick={openAdd}><Icon name="plus" />{t('addRequest')}</button>}
       />
       <div className="toolbar">
-        <div className="search-box">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} />
+        <SearchBox value={search} onChange={setSearch} />
+        <div className="filter-row">
+          <FilterSelect value={status} onChange={setStatus} list={['Pending', 'Printing', 'Done', 'Failed', 'Canceled']} allLabel={t('allStatuses')} labelFor={(v) => t(v.toLowerCase())} />
+          <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
+          <FilterSelect value={priority} onChange={setPriority} list={['Low', 'Normal', 'High']} allLabel={t('allPriorities')} labelFor={(v) => t(v.toLowerCase())} />
         </div>
-        <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
-        <FilterSelect value={status} onChange={setStatus} list={['Pending', 'Printing', 'Done', 'Failed', 'Canceled']} allLabel={t('allStatuses')} labelFor={(v) => t(v.toLowerCase())} />
-        <FilterSelect value={priority} onChange={setPriority} list={['Low', 'Normal', 'High']} allLabel={t('allPriorities')} labelFor={(v) => t(v.toLowerCase())} />
       </div>
-      {!filtered.length ? <Empty title={t('noQueue')} text={t('noQueueText')} /> : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t('product')}</th>
-                <th>{t('owner')}</th>
-                <th>{t('filament')}</th>
-                <th>{t('estimatedGrams')}</th>
-                <th>{t('priority')}</th>
-                <th>{t('status')}</th>
-                <th>{t('added')}</th>
-                <th>{t('actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((i) => {
-                const own = i.owner_id === me.id;
-                const showActions = i.status === 'Pending';
-                return (
-                  <tr key={i.id}>
-                    <td>
-                      <div className="product-cell">
-                        <ImageThumb url={i.image_url} />
-                        <div>
-                          <strong>{i.product_name}</strong>
-                          {i.model_link && <><br /><a className="link" href={i.model_link} target="_blank" rel="noreferrer">{t('view')}</a></>}
-                          {i.model_file_name && <><br /><small className="file-attached">{t('attachedModel')}: {i.model_file_name}</small></>}
-                        </div>
-                      </div>
-                    </td>
-                    <td>{i.owner_name}</td>
-                    <td>{i.filament_name || '—'}</td>
-                    <td>{fmtNum(i.estimated_grams, language, 1)}g</td>
-                    <td><Badge value={i.priority} /></td>
-                    <td><Badge value={i.status} /></td>
-                    <td>{fmtDate(i.added_at, language)}</td>
-                    <td>
-                      <div className="row-actions">
-                        {me.is_admin && i.model_file_name && (
-                          <a className="btn secondary small icon-button" href={`/api/queue/${i.id}/model-file`} title={t('downloadModel')} aria-label={t('downloadModel')}>⇩</a>
-                        )}
-                        {showActions && me.is_admin && (
-                          <>
-                            <button className="btn primary small icon-button" onClick={() => openStart(i)} title={t('startPrinting')} aria-label={t('startPrinting')}>▶</button>
-                            <button className="btn secondary small icon-button" onClick={() => handleReorder(i.id, 'up')} title={t('moveUp')} aria-label={t('moveUp')}>↑</button>
-                            <button className="btn secondary small icon-button" onClick={() => handleReorder(i.id, 'down')} title={t('moveDown')} aria-label={t('moveDown')}>↓</button>
-                          </>
-                        )}
-                        {showActions && (own || me.is_admin) && (
-                          <>
-                            <button className="btn secondary small icon-button" onClick={() => openEdit(i)} title={t('edit')} aria-label={t('edit')}>✎</button>
-                            <button className="btn danger outline small icon-button" onClick={() => handleDelete(i.id)} title={t('delete')} aria-label={t('delete')}>×</button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {!filtered.length ? (
+        <Empty icon="queue" title={t('noQueue')} text={t('noQueueText')} action={<button className="btn primary" onClick={openAdd}><Icon name="plus" />{t('addRequest')}</button>} />
+      ) : (
+        <div className="list">
+          {filtered.map((i) => {
+            const own = i.owner_id === me.id;
+            const pending = i.status === 'Pending';
+            const position = pendingIds.indexOf(i.id) + 1;
+            const canEdit = pending && (own || me.is_admin);
+            const adminPending = pending && me.is_admin;
+            return (
+              <article key={i.id} className={`list-card${own ? ' mine' : ''}`}>
+                <div className="lc-row">
+                  <div className="thumb-wrap">
+                    <ImageThumb url={i.image_url} />
+                    {position > 0 && <span className="position" dir="ltr">#{position}</span>}
+                  </div>
+                  <div className="lc-main">
+                    <div className="lc-title">
+                      <h3>{i.product_name}</h3>
+                      <Badge value={i.status} />
+                    </div>
+                    <div className="lc-meta">
+                      <span><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
+                      <span><Icon name="spool" size={14} />{i.filament_name || '—'}</span>
+                      <span><Icon name="layers" size={14} />{fmtNum(i.estimated_grams, language, 1)}g</span>
+                    </div>
+                  </div>
+                </div>
+                {(i.model_link || i.model_file_name || i.notes) && (
+                  <div className="lc-extra">
+                    {i.model_link && <a className="link-chip" href={i.model_link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t('view')}</a>}
+                    {i.model_file_name && <span className="link-chip file"><Icon name="file" size={14} />{i.model_file_name}</span>}
+                    {i.notes && <p className="lc-note">{i.notes}</p>}
+                  </div>
+                )}
+                <div className="lc-foot">
+                  <span className="lc-foot-meta">
+                    <Badge value={i.priority} />
+                    <time>{fmtDate(i.added_at, language)}</time>
+                  </span>
+                  <div className="row-actions">
+                    {me.is_admin && i.model_file_name && (
+                      <IconButton icon="download" label={t('downloadModel')} href={`/api/queue/${i.id}/model-file`} />
+                    )}
+                    {adminPending && <IconButton icon="up" label={t('moveUp')} onClick={() => handleReorder(i.id, 'up')} />}
+                    {adminPending && <IconButton icon="down" label={t('moveDown')} onClick={() => handleReorder(i.id, 'down')} />}
+                    {canEdit && <IconButton icon="edit" label={t('edit')} onClick={() => openEdit(i)} />}
+                    {canEdit && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />}
+                    {adminPending && (
+                      <button className="btn primary small" type="button" onClick={() => openStart(i)}>
+                        <Icon name="play" size={14} />{t('startPrinting')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </>

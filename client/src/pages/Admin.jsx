@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { Badge, PageHead } from '../components/Shared.jsx';
+import { Avatar, Badge, PageHead } from '../components/Shared.jsx';
+import Icon from '../components/Icon.jsx';
 import TransferForm from '../forms/TransferForm.jsx';
+import ResetPasswordForm from '../forms/ResetPasswordForm.jsx';
 import PrinterCostSettingsForm from '../forms/PrinterCostSettingsForm.jsx';
 
 export default function Admin() {
@@ -54,40 +56,53 @@ export default function Admin() {
 
   return (
     <>
-      <PageHead title={t('adminTitle')} subtitle={t('adminSubtitle')} />
-      <div className="grid three-col">
-        <section className="card">
-          <div className="section-title"><h3>{t('currentAdmin')}</h3></div>
+      <PageHead subtitle={t('adminSubtitle')} />
+      <div className="admin-grid">
+        <section className="panel admin-current">
+          <p className="eyebrow">{t('currentAdmin')}</p>
           <div className="profile-card">
-            <div className="large-avatar">{admin?.display_name?.[0]}</div>
-            <h3>{admin?.display_name}</h3>
-            <Badge value="Admin" />
+            <Avatar name={admin?.display_name} size="lg" />
+            <div>
+              <h3>{admin?.display_name}</h3>
+              <Badge value="Admin" />
+            </div>
           </div>
         </section>
-        <section className="card">
+        <section className="panel">
           <div className="section-title"><h3>{t('transferAdmin')}</h3></div>
           <p className="muted">{t('transferWarning')}</p>
           <TransferForm />
         </section>
-        <section className="card">
+        <section className="panel">
+          <div className="section-title"><h3>{t('resetPassword')}</h3></div>
+          <p className="muted">{t('resetPasswordHint')}</p>
+          <ResetPasswordForm />
+        </section>
+        <section className="panel">
           <div className="section-title"><h3>{t('dataTools')}</h3></div>
           <div className="stack-form">
-            <button className="btn secondary wide" onClick={handleExport}>{t('exportData')}</button>
-            <button className="btn secondary wide" onClick={handleImport}>{t('importData')}</button>
+            <button className="btn secondary wide" onClick={handleExport}><Icon name="download" />{t('exportData')}</button>
+            <button className="btn secondary wide" onClick={handleImport}><Icon name="upload" />{t('importData')}</button>
           </div>
         </section>
+        <section className="panel">
+          <div className="section-title"><h3>{t('printerCostSettings')}</h3></div>
+          <p className="muted">{t('printerCostSettingsHint')}</p>
+          <button className="btn secondary wide" onClick={() => openModal(t('printerCostSettings'), <PrinterCostSettingsForm />)}><Icon name="sliders" />{t('settings')}</button>
+        </section>
       </div>
-      <section className="card" style={{ marginTop: 17 }}>
-        <div className="section-title"><h3>{t('printerCostSettings')}</h3></div>
-        <p className="muted">{t('printerCostSettingsHint')}</p>
-        <button className="btn secondary" onClick={() => openModal(t('printerCostSettings'), <PrinterCostSettingsForm />)}>{t('settings')}</button>
-      </section>
-      <section className="card" style={{ marginTop: 17 }}>
+      <section className="section">
         <div className="section-title"><h3>{t('quickLinks')}</h3></div>
-        <div className="actions">
-          <button className="btn secondary" onClick={() => navigate('inventory')}>{t('openInventory')}</button>
-          <button className="btn secondary" onClick={() => navigate('history')}>{t('openHistory')}</button>
-          <button className="btn secondary" onClick={() => setDrawer('notifications')}>{t('allNotifications')}</button>
+        <div className="settings-list">
+          <button type="button" className="settings-row link-row" onClick={() => navigate('inventory')}>
+            <span className="settings-icon"><Icon name="spool" /></span><span className="settings-label">{t('openInventory')}</span><Icon name="chevron" className="row-chevron" />
+          </button>
+          <button type="button" className="settings-row link-row" onClick={() => navigate('history')}>
+            <span className="settings-icon"><Icon name="history" /></span><span className="settings-label">{t('openHistory')}</span><Icon name="chevron" className="row-chevron" />
+          </button>
+          <button type="button" className="settings-row link-row" onClick={() => setDrawer('notifications')}>
+            <span className="settings-icon"><Icon name="bell" /></span><span className="settings-label">{t('allNotifications')}</span><Icon name="chevron" className="row-chevron" />
+          </button>
         </div>
       </section>
     </>

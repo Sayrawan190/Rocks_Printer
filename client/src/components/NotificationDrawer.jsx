@@ -2,11 +2,12 @@ import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate } from '../i18n.js';
 import { Empty } from './Shared.jsx';
+import Icon from './Icon.jsx';
+import Sheet from './Sheet.jsx';
 
 export default function NotificationDrawer() {
   const { t, me, language, notifications, loadNotifications, toast, drawer, setDrawer } = useApp();
-  const open = drawer === 'notifications';
-  const onClose = () => setDrawer(null);
+  const hasUnread = notifications.some((n) => !n.is_read);
 
   async function markAllRead() {
     try {
@@ -27,24 +28,25 @@ export default function NotificationDrawer() {
   }
 
   return (
-    <aside className={`drawer${open ? ' open' : ''}`} aria-hidden={!open}>
-      <div className="drawer-head">
-        <div>
-          <p className="eyebrow">{t('updates')}</p>
-          <h2>{t('notifications')}</h2>
-        </div>
-        <button className="icon-btn drawer-close" type="button" onClick={onClose}>×</button>
-      </div>
-      <button className="text-btn" onClick={markAllRead}>{t('markAllRead')}</button>
+    <Sheet
+      open={drawer === 'notifications'}
+      onClose={() => setDrawer(null)}
+      eyebrow={t('updates')}
+      title={t('notifications')}
+      headExtra={hasUnread ? <button className="text-btn" type="button" onClick={markAllRead}>{t('markAllRead')}</button> : null}
+    >
       <div className="notification-list">
         {notifications.length ? notifications.map((n) => (
-          <article key={n.id} className={`notification ${n.is_read ? '' : 'unread'}`} onClick={() => markRead(n.id)}>
-            <h4>{n.title} {n.recipient_name && me?.is_admin ? <small>→ {n.recipient_name}</small> : null}</h4>
-            <p>{n.message}</p>
-            <time>{fmtDate(n.created_at, language, true)}</time>
-          </article>
-        )) : <Empty title={t('notifications')} />}
+          <button key={n.id} type="button" className={`notification${n.is_read ? '' : ' unread'}`} onClick={() => markRead(n.id)}>
+            <span className="notification-icon"><Icon name="bell" size={18} /></span>
+            <span className="notification-body">
+              <b>{n.title} {n.recipient_name && me?.is_admin ? <small>→ {n.recipient_name}</small> : null}</b>
+              <span>{n.message}</span>
+              <time>{fmtDate(n.created_at, language, true)}</time>
+            </span>
+          </button>
+        )) : <Empty icon="bell" title={t('notifications')} />}
       </div>
-    </aside>
+    </Sheet>
   );
 }

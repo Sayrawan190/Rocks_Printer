@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate, fmtNum } from '../i18n.js';
-import { Badge, Empty } from './Shared.jsx';
+import { Badge, Empty, Loader } from './Shared.jsx';
 
 export default function FilamentLog({ filamentId }) {
   const { t, language, toast } = useApp();
@@ -12,33 +12,23 @@ export default function FilamentLog({ filamentId }) {
     api(`/api/filaments/${filamentId}/logs`).then(setLogs).catch((error) => toast(error.message, 'error'));
   }, [filamentId, toast]);
 
-  if (!logs) return null;
-  if (!logs.length) return <Empty title={t('noData')} />;
+  if (!logs) return <Loader />;
+  if (!logs.length) return <Empty icon="spool" title={t('noData')} />;
 
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t('product')}</th>
-            <th>{t('owner')}</th>
-            <th>{t('gramsUsed')}</th>
-            <th>{t('result')}</th>
-            <th>{t('date')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {logs.map((l) => (
-            <tr key={l.id}>
-              <td>{l.product_name}</td>
-              <td>{l.owner_name || '—'}</td>
-              <td>{fmtNum(l.grams, language, 1)}g</td>
-              <td><Badge value={l.result} /></td>
-              <td>{fmtDate(l.created_at, language, true)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="log-list">
+      {logs.map((l) => (
+        <div key={l.id} className="log-row">
+          <div className="log-main">
+            <b>{l.product_name}</b>
+            <small>{l.owner_name || '—'} · {fmtDate(l.created_at, language, true)}</small>
+          </div>
+          <div className="log-side">
+            <strong>{fmtNum(l.grams, language, 1)}g</strong>
+            <Badge value={l.result} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

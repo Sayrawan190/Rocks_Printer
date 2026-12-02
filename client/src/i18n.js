@@ -40,7 +40,22 @@ export const extraWords = {
     printerCostSettings: 'Printer cost settings', printerCostSettingsHint: 'Used for new finalized prints. Existing cost snapshots are preserved.',
     printerPurchasePrice: 'Printer purchase price (SAR)', expectedPrinterLifetimeHours: 'Expected lifetime (hours)',
     expectedMaintenanceCost: 'Expected maintenance cost (SAR)', averagePrinterPowerWatts: 'Average power consumption (W)',
-    electricityPricePerKwh: 'Electricity price / kWh (SAR)', minimumSuccessRate: 'Minimum success rate (%)', currency: 'Currency'
+    electricityPricePerKwh: 'Electricity price / kWh (SAR)', minimumSuccessRate: 'Minimum success rate (%)', currency: 'Currency',
+    more: 'More', menu: 'Menu', taglineIdea: 'You give the idea.', taglineMake: 'ROCKS makes it happen.',
+    appearance: 'Appearance', languageLabel: 'Language', darkMode: 'Dark', lightMode: 'Light',
+    nowPrinting: 'Now printing', printerReady: 'Printer is ready', goToQueue: 'Open queue', progressLabel: 'Progress',
+    workspace: 'Workspace', overview: 'Overview', inQueue: 'in queue',
+    pushOnDevice: 'Notifications on this device', pushOnHint: 'You will get alerts for your prints.', pushOffHint: 'Off. Turn on to get alerts on this device.',
+    pushNeedsInstall: 'Add ROCKS to your Home Screen first.', pushUnsupported: 'This browser does not support notifications.',
+    pushDenied: 'Notifications are blocked. Allow them in Settings → Notifications → ROCKS.', pushEnabledToast: 'Notifications are on for this device',
+    pushTest: 'Send a test notification', pushTestSent: 'Test sent. Check your notifications.', pushNoDevice: 'No device is registered for notifications yet.',
+    installTitle: 'Install ROCKS on your phone', installText: 'Add it to your Home Screen to use it like an app and get print notifications.',
+    installHow: 'How to install', installApp: 'Install app', installIntro: 'Open this page in Safari, then:',
+    installStep1: 'Tap the Share button in the Safari toolbar.', installStep2: 'Scroll and choose "Add to Home Screen", then tap Add.',
+    installStep3: 'Open ROCKS from your Home Screen and turn on notifications.', gotIt: 'Got it',
+    enablePushTitle: 'Turn on notifications', enablePushText: 'Know the moment your print starts, finishes or fails.', enablePushCta: 'Enable', dismiss: 'Dismiss',
+    resetPassword: 'Reset password', resetPasswordHint: 'Pick an account to reset its password to the default (1234). The user is notified to change it.',
+    resetPasswordConfirm: 'Reset the password to 1234 for', passwordResetDone: 'Password reset to 1234 for'
   },
   ar: {
     printCostDetails: 'تفاصيل تكلفة الطباعة', costInformationMissing: 'بيانات التكلفة ناقصة',
@@ -52,7 +67,22 @@ export const extraWords = {
     printerCostSettings: 'إعدادات تكلفة الطابعة', printerCostSettingsHint: 'تستخدم للطبعات الجديدة عند إنهائها؛ لقطات التكاليف السابقة تبقى محفوظة.',
     printerPurchasePrice: 'سعر شراء الطابعة (ر.س)', expectedPrinterLifetimeHours: 'العمر المتوقع (ساعة)',
     expectedMaintenanceCost: 'تكلفة الصيانة المتوقعة (ر.س)', averagePrinterPowerWatts: 'متوسط استهلاك الطاقة (واط)',
-    electricityPricePerKwh: 'سعر الكهرباء / كيلوواط ساعة (ر.س)', minimumSuccessRate: 'أقل نسبة نجاح (%)', currency: 'العملة'
+    electricityPricePerKwh: 'سعر الكهرباء / كيلوواط ساعة (ر.س)', minimumSuccessRate: 'أقل نسبة نجاح (%)', currency: 'العملة',
+    more: 'المزيد', menu: 'القائمة', taglineIdea: 'أنت تعطي الفكرة.', taglineMake: 'وروكس تحققها.',
+    appearance: 'المظهر', languageLabel: 'اللغة', darkMode: 'داكن', lightMode: 'فاتح',
+    nowPrinting: 'جاري الطباعة الآن', printerReady: 'الطابعة جاهزة', goToQueue: 'افتح الطابور', progressLabel: 'التقدم',
+    workspace: 'مساحة العمل', overview: 'نظرة عامة', inQueue: 'في الطابور',
+    pushOnDevice: 'الإشعارات على هذا الجهاز', pushOnHint: 'ستصلك تنبيهات طباعاتك.', pushOffHint: 'متوقفة. فعّلها لتصلك التنبيهات على هذا الجهاز.',
+    pushNeedsInstall: 'أضف روكس إلى الشاشة الرئيسية أولاً.', pushUnsupported: 'هذا المتصفح لا يدعم الإشعارات.',
+    pushDenied: 'الإشعارات محظورة. اسمح بها من الإعدادات ← الإشعارات ← ROCKS.', pushEnabledToast: 'تم تفعيل الإشعارات على هذا الجهاز',
+    pushTest: 'إرسال إشعار تجريبي', pushTestSent: 'تم الإرسال. تحقق من إشعاراتك.', pushNoDevice: 'لا يوجد جهاز مسجل للإشعارات بعد.',
+    installTitle: 'ثبّت روكس على جوالك', installText: 'أضفه إلى الشاشة الرئيسية لتستخدمه كتطبيق وتصلك إشعارات الطباعة.',
+    installHow: 'طريقة التثبيت', installApp: 'تثبيت التطبيق', installIntro: 'افتح هذه الصفحة في سفاري، ثم:',
+    installStep1: 'اضغط زر المشاركة في شريط سفاري.', installStep2: 'اختر «إضافة إلى الشاشة الرئيسية» ثم اضغط إضافة.',
+    installStep3: 'افتح روكس من الشاشة الرئيسية وفعّل الإشعارات.', gotIt: 'فهمت',
+    enablePushTitle: 'فعّل الإشعارات', enablePushText: 'اعرف أول ما تبدأ طباعتك أو تنتهي أو تفشل.', enablePushCta: 'تفعيل', dismiss: 'إخفاء',
+    resetPassword: 'إعادة تعيين كلمة المرور', resetPasswordHint: 'اختر حساباً لإعادة كلمة مروره إلى الافتراضية (1234). سيصله إشعار ليغيّرها.',
+    resetPasswordConfirm: 'إعادة كلمة المرور إلى 1234 لـ', passwordResetDone: 'تمت إعادة كلمة المرور إلى 1234 لـ'
   }
 };
 

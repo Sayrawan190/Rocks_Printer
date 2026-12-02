@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtNum } from '../i18n.js';
-import { Empty, FilterSelect, Loader, PageHead } from '../components/Shared.jsx';
+import { Avatar, Empty, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
+import Icon from '../components/Icon.jsx';
 import FavoriteForm from '../forms/FavoriteForm.jsx';
 import FavoriteQueueForm from '../forms/FavoriteQueueForm.jsx';
 
@@ -59,44 +60,57 @@ export default function Favorites() {
   return (
     <>
       <PageHead
-        title={t('favoriteTitle')}
         subtitle={t('favoriteSubtitle')}
-        action={<button className="btn primary" onClick={openAdd}>+ {t('addFavorite')}</button>}
+        action={<button className="btn primary" onClick={openAdd}><Icon name="plus" />{t('addFavorite')}</button>}
       />
       <div className="toolbar">
-        <div className="search-box">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} />
+        <SearchBox value={search} onChange={setSearch} />
+        <div className="filter-row">
+          <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
         </div>
-        <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
       </div>
-      <div className="actions" style={{ marginBottom: 17 }}>
-        <span className="muted">{t('designSites')}:</span>
-        {DESIGN_SITES.map((site) => (
-          <a key={site.name} className="btn secondary small" href={site.url} target="_blank" rel="noreferrer">{site.name}</a>
-        ))}
+      <div className="site-strip">
+        <span className="muted">{t('designSites')}</span>
+        <div className="site-links">
+          {DESIGN_SITES.map((site) => (
+            <a key={site.name} className="link-chip" href={site.url} target="_blank" rel="noreferrer">
+              {site.name}<Icon name="external" size={13} />
+            </a>
+          ))}
+        </div>
       </div>
-      <div className="grid item-grid">
-        {!filtered.length ? <Empty title={t('noFavorites')} /> : filtered.map((i) => (
-          <article key={i.id} className="card item-card">
-            {i.image_url && <img className="item-image" src={i.image_url} alt="" />}
-            <div>
-              <h3>{i.product_name}</h3>
-              <p className="muted">{i.notes || ''}</p>
-            </div>
-            <div className="owner-badges">
-              {(i.tags || []).map((tag) => <span key={tag} className="badge">{tag}</span>)}
-            </div>
-            <div className="item-meta">
-              <span>{i.owner_name}</span>
-              <span>{i.estimated_grams ? `${fmtNum(i.estimated_grams, language, 1)}g` : '—'}</span>
-            </div>
-            <div className="item-actions">
-              {i.owner_id === me.id && <button className="btn primary small" onClick={() => openMoveToQueue(i)}>{t('moveToQueue')}</button>}
-              {(i.owner_id === me.id || me.is_admin) && <button className="btn danger outline small" onClick={() => handleDelete(i.id)}>{t('delete')}</button>}
-            </div>
-          </article>
-        ))}
-      </div>
+      {!filtered.length ? <Empty icon="star" title={t('noFavorites')} /> : (
+        <div className="card-grid">
+          {filtered.map((i) => (
+            <article key={i.id} className="media-card">
+              <div className="media">
+                <ImageThumb url={i.image_url} size="lg" />
+                {i.estimated_grams ? <span className="media-tag" dir="ltr">{fmtNum(i.estimated_grams, language, 1)}g</span> : null}
+              </div>
+              <div className="media-body">
+                <h3>{i.product_name}</h3>
+                {i.notes && <p className="muted clamp-2">{i.notes}</p>}
+                {(i.tags || []).length > 0 && (
+                  <div className="tag-row">
+                    {(i.tags || []).map((tag) => <span key={tag} className="tag">#{tag}</span>)}
+                  </div>
+                )}
+              </div>
+              <div className="lc-foot">
+                <span className="lc-foot-meta"><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
+                <div className="row-actions">
+                  {(i.owner_id === me.id || me.is_admin) && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />}
+                  {i.owner_id === me.id && (
+                    <button className="btn primary small" type="button" onClick={() => openMoveToQueue(i)}>
+                      <Icon name="queue" size={14} />{t('moveToQueue')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </>
   );
 }

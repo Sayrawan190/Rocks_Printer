@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { FilterSelect, Loader, PageHead } from '../components/Shared.jsx';
-import HistoryTable from '../components/HistoryTable.jsx';
+import { FilterDate, FilterSelect, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
+import HistoryList from '../components/HistoryList.jsx';
 
 export default function History() {
   const { t, users, toast } = useApp();
@@ -36,16 +36,16 @@ export default function History() {
 
   return (
     <>
-      <PageHead title={t('historyTitle')} subtitle={t('historySubtitle')} />
+      <PageHead subtitle={t('historySubtitle')} />
       <div className="toolbar">
-        <div className="search-box">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} />
+        <SearchBox value={search} onChange={setSearch} />
+        <div className="filter-row">
+          <FilterSelect value={result} onChange={setResult} list={['Completed', 'Failed', 'Canceled']} allLabel={t('allResults')} labelFor={(v) => t(v.toLowerCase())} />
+          <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
+          <FilterDate value={date} onChange={setDate} />
         </div>
-        <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
-        <FilterSelect value={result} onChange={setResult} list={['Completed', 'Failed', 'Canceled']} allLabel={t('allResults')} labelFor={(v) => t(v.toLowerCase())} />
-        <input type="date" style={{ width: 'auto' }} value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
-      <HistoryTable items={filtered} onDone={load} />
+      <HistoryList items={filtered} onDone={load} />
     </>
   );
 }

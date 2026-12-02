@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setUnauthorizedHandler } from './api.js';
 import { words, extraWords } from './i18n.js';
+import { setBadge, syncPush } from './push.js';
 
 const AppContext = createContext(null);
 
@@ -15,7 +16,7 @@ export function AppProvider({ children }) {
   const [filaments, setFilaments] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [language, setLanguageState] = useState(localStorage.getItem('printHubLanguage') || 'en');
-  const [theme, setTheme] = useState(localStorage.getItem('printHubTheme') || 'light');
+  const [theme, setTheme] = useState(localStorage.getItem('printHubTheme') || 'dark');
   const [page, setPageState] = useState(localStorage.getItem('printHubPage') || 'home');
   const [toasts, setToasts] = useState([]);
   const [modal, setModal] = useState(null);
@@ -27,6 +28,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0b0c' : '#ece7e1');
     localStorage.setItem('printHubTheme', theme);
   }, [theme]);
 
@@ -62,7 +64,7 @@ export function AppProvider({ children }) {
     setNotifications(await api('/api/notifications'));
   }, []);
 
-  const openModal = useCallback((title, body, eyebrow = 'PRINT HUB') => setModal({ title, body, eyebrow }), []);
+  const openModal = useCallback((title, body, eyebrow = 'ROCKS') => setModal({ title, body, eyebrow }), []);
   const closeModal = useCallback(() => setModal(null), []);
 
   const showLogin = useCallback(() => setMe(null), []);
@@ -88,10 +90,41 @@ export function AppProvider({ children }) {
       await Promise.all([loadUsers(), loadFilaments(), loadNotifications()]);
       navigate(localStorage.getItem('printHubPage') || 'home');
     })();
+    syncPush();
     const id = setInterval(loadNotifications, 30000);
-    return () => clearInterval(id);
+    const onVisible = () => { if (document.visibilityState === 'visible') loadNotifications().catch(() => {}); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id]);
+
+  // Keep the Home Screen icon badge equal to this user's unread count.
+  useEffect(() => {
+    if (!me) return;
+    setBadge(notifications.filter((n) => !n.is_read && n.user_id === me.id).length);
+  }, [notifications, me]);
+
+  // Opening the app from a push notification lands on the notifications panel.
+  useEffect(() => {
+    if (!me) return undefined;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('notifications')) {
+      setDrawer('notifications');
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event) => {
+      if (event.data?.type === 'open-notifications') {
+        setDrawer('notifications');
+        loadNotifications().catch(() => {});
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [me, loadNotifications]);
 
   const value = useMemo(() => ({
     booted, me, setMe, showLogin,

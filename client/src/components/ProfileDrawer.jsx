@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
+import { Avatar } from './Shared.jsx';
+import Icon from './Icon.jsx';
+import Sheet from './Sheet.jsx';
+import PushSettings from './PushSettings.jsx';
+import { disablePush } from '../push.js';
 
 export default function ProfileDrawer() {
   const { t, me, toast, showLogin, drawer, setDrawer } = useApp();
-  const open = drawer === 'profile';
-  const onClose = () => setDrawer(null);
   const [error, setError] = useState('');
 
   async function handlePasswordSubmit(event) {
@@ -25,44 +28,47 @@ export default function ProfileDrawer() {
 
   async function handleLogout() {
     try {
+      // Stop this device receiving the signed-out account's notifications.
+      await disablePush().catch(() => {});
       await api('/api/logout', { method: 'POST' });
     } finally {
+      setDrawer(null);
       showLogin();
     }
   }
 
   return (
-    <aside className={`drawer${open ? ' open' : ''}`} aria-hidden={!open}>
-      <div className="drawer-head">
-        <div>
-          <p className="eyebrow">{t('account')}</p>
-          <h2>{t('settings')}</h2>
-        </div>
-        <button className="icon-btn drawer-close" type="button" onClick={onClose}>×</button>
-      </div>
+    <Sheet open={drawer === 'profile'} onClose={() => setDrawer(null)} eyebrow={t('account')} title={t('settings')}>
       <div className="profile-card">
-        <div className="large-avatar">{me?.display_name?.[0]?.toUpperCase()}</div>
-        <h3>{me?.display_name}</h3>
-        <span className="badge">{me?.is_admin ? t('admin') : t('member')}</span>
+        <Avatar name={me?.display_name} size="xl" />
+        <div>
+          <h3>{me?.display_name}</h3>
+          <span className={`badge${me?.is_admin ? ' printing' : ''}`}>{me?.is_admin ? t('admin') : t('member')}</span>
+        </div>
       </div>
-      <form className="stack-form panel-form" onSubmit={handlePasswordSubmit}>
+      <div className="settings-list">
+        <PushSettings />
+      </div>
+      <form className="stack-form panel" onSubmit={handlePasswordSubmit}>
         <h3>{t('changePassword')}</h3>
         <label>
           <span>{t('currentPassword')}</span>
-          <input name="currentPassword" type="password" required />
+          <input name="currentPassword" type="password" autoComplete="current-password" required />
         </label>
         <label>
           <span>{t('newPassword')}</span>
-          <input name="newPassword" type="password" minLength={4} required />
+          <input name="newPassword" type="password" autoComplete="new-password" minLength={4} required />
         </label>
         <label>
           <span>{t('confirmPassword')}</span>
-          <input name="confirmPassword" type="password" minLength={4} required />
+          <input name="confirmPassword" type="password" autoComplete="new-password" minLength={4} required />
         </label>
         <button className="btn secondary wide" type="submit">{t('updatePassword')}</button>
         {error && <p className="form-error" role="alert">{error}</p>}
       </form>
-      <button className="btn danger outline wide" type="button" onClick={handleLogout}>{t('logout')}</button>
-    </aside>
+      <button className="btn danger outline wide" type="button" onClick={handleLogout}>
+        <Icon name="logout" /> {t('logout')}
+      </button>
+    </Sheet>
   );
 }

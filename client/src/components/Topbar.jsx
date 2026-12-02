@@ -1,4 +1,7 @@
 import { useApp } from '../AppContext.jsx';
+import Icon from './Icon.jsx';
+import { LogoMark } from './Brand.jsx';
+import { Avatar } from './Shared.jsx';
 
 const PAGE_META = {
   home: ['dashboard', 'dashboardSubtitle'],
@@ -11,31 +14,28 @@ const PAGE_META = {
   admin: ['adminPanel', 'adminSubtitle']
 };
 
-export default function Topbar({ onToggleMenu }) {
-  const { t, me, page, language, setLanguage, theme, setTheme, notifications, setDrawer } = useApp();
-  const [titleKey, subtitleKey] = PAGE_META[page] || PAGE_META.home;
+export default function Topbar() {
+  const { t, me, page, navigate, notifications, setDrawer } = useApp();
+  const [titleKey] = PAGE_META[page] || PAGE_META.home;
   const unread = notifications.filter((n) => !n.is_read && n.user_id === me?.id).length;
 
   return (
     <header className="topbar">
-      <button className="icon-btn menu-button" type="button" aria-label="Menu" onClick={onToggleMenu}>☰</button>
-      <div>
-        <p className="eyebrow">{subtitleKey ? t(subtitleKey).toUpperCase() : 'PRINT HUB'}</p>
+      <button className="topbar-logo" type="button" aria-label="ROCKS" onClick={() => navigate('home')}>
+        <LogoMark size={30} />
+      </button>
+      <div className="topbar-title">
+        <p className="eyebrow">ROCKS</p>
         <h1>{t(titleKey)}</h1>
       </div>
       <div className="top-actions">
-        <button className="pill-btn" type="button" onClick={() => setLanguage(language === 'en' ? 'ar' : 'en', true)}>
-          {language === 'ar' ? 'EN' : 'AR'}
+        <button className="icon-btn" type="button" aria-label={t('notifications')} onClick={() => setDrawer('notifications')}>
+          <Icon name="bell" />
+          {unread > 0 && <span className="count">{unread > 9 ? '9+' : unread}</span>}
         </button>
-        <button className="icon-btn" type="button" aria-label="Theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-          {theme === 'dark' ? '☀' : '☾'}
-        </button>
-        <button className="icon-btn notification-button" type="button" aria-label="Notifications" onClick={() => setDrawer('notifications')}>
-          ♢<span className={`count${unread ? '' : ' hidden'}`}>{unread}</span>
-        </button>
-        <button className="profile-chip" type="button" onClick={() => setDrawer('profile')}>
-          <span>{me?.display_name?.[0]?.toUpperCase()}</span>
-          <span>
+        <button className="profile-chip" type="button" onClick={() => setDrawer('profile')} aria-label={t('account')}>
+          <Avatar name={me?.display_name} />
+          <span className="profile-chip-text">
             <b>{me?.display_name}</b>
             <small>{me?.is_admin ? t('admin') : t('member')}</small>
           </span>

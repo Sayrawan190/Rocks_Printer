@@ -1,6 +1,6 @@
 # Print Hub
 
-A responsive shared 3D-printer management system for Abdullah, Basel, Saleh, and Rocks.
+A responsive shared 3D-printer management system for Abdullah, Basil, Saleh, and Rocks.
 
 ## Included
 
@@ -61,7 +61,7 @@ A responsive shared 3D-printer management system for Abdullah, Basel, Saleh, and
 | Username | Password | Initial role |
 |---|---|---|
 | Abdullah | `1234` | Admin |
-| Basel | `1234` | Member |
+| Basil | `1234` | Member |
 | Saleh | `1234` | Member |
 | Rocks | `1234` | Member |
 

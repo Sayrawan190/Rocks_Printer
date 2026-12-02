@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sidebar from './Sidebar.jsx';
 import Topbar from './Topbar.jsx';
+import BottomNav from './BottomNav.jsx';
+import MoreSheet from './MoreSheet.jsx';
 import NotificationDrawer from './NotificationDrawer.jsx';
 import ProfileDrawer from './ProfileDrawer.jsx';
 import Modal from './Modal.jsx';
+import QueueForm from '../forms/QueueForm.jsx';
 import Home from '../pages/Home.jsx';
 import Queue from '../pages/Queue.jsx';
 import Favorites from '../pages/Favorites.jsx';
@@ -26,33 +29,41 @@ const PAGES = {
 };
 
 export default function Shell() {
-  const { page, closeModal, setDrawer } = useApp();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { t, page, closeModal, setDrawer, openModal } = useApp();
+  // Bumped after a quick-add so the current page remounts and reloads its data.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     function onKeyDown(event) {
       if (event.key === 'Escape') {
         closeModal();
         setDrawer(null);
-        setSidebarOpen(false);
       }
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [closeModal, setDrawer]);
 
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [page]);
+
+  const openAdd = useCallback(() => {
+    setDrawer(null);
+    openModal(t('addRequest'), <QueueForm onDone={() => setVersion((v) => v + 1)} />);
+  }, [openModal, setDrawer, t]);
+
   const PageComponent = PAGES[page] || Home;
 
   return (
     <div className="app-shell">
-      <Sidebar open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} />
-      <div className={`backdrop${sidebarOpen ? ' open' : ''}`} onClick={() => setSidebarOpen(false)} />
+      <Sidebar onAdd={openAdd} />
       <main className="main">
-        <Topbar onToggleMenu={() => setSidebarOpen((v) => !v)} />
-        <div className="page-content">
+        <Topbar />
+        <div className="page-content" key={`${page}-${version}`}>
           <PageComponent />
         </div>
       </main>
+      <BottomNav onAdd={openAdd} />
+      <MoreSheet />
       <NotificationDrawer />
       <ProfileDrawer />
       <Modal />
