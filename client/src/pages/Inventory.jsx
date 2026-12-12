@@ -32,7 +32,7 @@ export default function Inventory() {
     openModal(t('edit'), <FilamentForm filament={f} onDone={loadFilaments} />);
   }
   function openLog(f) {
-    openModal(`${t('viewLog')} · ${f.name}`, <FilamentLog filamentId={f.id} />);
+    openModal(`${t('viewLog')} · ${f.name}`, <FilamentLog filamentId={f.id} owners={f.owner_details || []} />);
   }
 
   async function handleDelete(id) {

@@ -61,12 +61,12 @@
 *::before,
 *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
@@ -264,7 +264,7 @@ select {
 
 /* ---------- layout shell ---------- */
 .app-shell { min-height: 100dvh; }
-.main { min-width: 0; padding-bottom: calc(var(--nav-h) + 34px + var(--safe-bottom)); }
+.main { min-width: 0; padding-bottom: calc(var(--nav-h) + 20px + var(--safe-bottom)); }
 .page-content { padding: 6px 16px 24px; max-width: 1320px; margin: 0 auto; animation: page-in 0.32s var(--ease); }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -294,15 +294,15 @@ select {
 /* bottom navigation */
 .bottom-nav {
   position: fixed; z-index: 50;
-  inset-inline: 12px; bottom: calc(10px + var(--safe-bottom));
-  height: var(--nav-h);
+  inset-inline: 0; bottom: 0;
+  height: calc(var(--nav-h) + var(--safe-bottom));
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
-  padding: 0 6px;
-  border-radius: 24px;
+  padding: 0 6px var(--safe-bottom);
+  border-radius: 24px 24px 0 0;
   background: var(--glass);
   backdrop-filter: saturate(170%) blur(22px);
   -webkit-backdrop-filter: saturate(170%) blur(22px);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-strong); border-bottom: 0;
   box-shadow: var(--shadow);
 }
 .tab {
@@ -522,7 +522,7 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 /* ---------- list cards ---------- */
 .list { display: grid; gap: 12px; }
 .list-card {
-  display: grid; gap: 12px; padding: 14px;
+  display: grid; gap: 12px; padding: 14px; min-width: 0;
   border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line);
   transition: border-color 0.2s, transform 0.15s;
 }
@@ -547,7 +547,7 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 .lc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .lc-foot time { color: var(--muted); font-size: 0.76rem; }
 .lc-foot-meta { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 0.8rem; min-width: 0; }
-.row-actions { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; margin-inline-start: auto; }
 .lc-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lc-note { display: grid; gap: 2px; width: 100%; color: var(--muted); font-size: 0.84rem; }
 .lc-note small { font-size: 0.74rem; }
@@ -835,6 +835,16 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 .log-main b { font-size: 0.9rem; }
 .log-main small { color: var(--muted); font-size: 0.74rem; }
 .log-side { display: grid; justify-items: end; gap: 5px; flex: none; }
+.owner-split { display: grid; gap: 12px; margin-bottom: 6px; padding: 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.owner-split-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.owner-split-head b { font-size: 0.92rem; }
+.owner-split-head small { color: var(--muted); font-size: 0.76rem; }
+.owner-split-row { display: flex; align-items: center; gap: 10px; }
+.owner-split-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.owner-split-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 0.88rem; font-weight: 650; }
+.owner-split-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owner-split-main small { color: var(--muted); font-size: 0.72rem; }
+.owner-split .progress { height: 6px; }
 
 /* ---------- login ---------- */
 .login-shell {
@@ -883,6 +893,11 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 /* =========================================================================
    Tablet
    ========================================================================= */
+@media (max-width: 639px) {
+  .lc-foot .row-actions { width: 100%; }
+  .row-actions .btn { flex: 1 0 auto; }
+}
+
 @media (min-width: 640px) {
   .page-content { padding: 10px 24px 32px; }
   .topbar { padding-inline: 24px; }
