@@ -226,6 +226,43 @@ function auth(req, res, next) {
   next();
 }
 
+// Pictures attached to requests, favorites and receipts. Stored beside the model files, in their own folder,
+// and referenced from the existing *_image_url columns as /uploads/images/<name>.
+const IMAGE_DIR = path.join(UPLOAD_DIR, 'images');
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+fs.mkdirSync(IMAGE_DIR, { recursive: true });
+
+// Detected from the file's first bytes, so the stored extension (and served type) never trusts the client.
+function imageExtension(buffer) {
+  if (buffer.length < 12) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return '.jpg';
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
+  if (buffer.toString('ascii', 0, 6) === 'GIF87a' || buffer.toString('ascii', 0, 6) === 'GIF89a') return '.gif';
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  return null;
+}
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: IMAGE_MAX_BYTES, files: 1 }
+});
+
+app.post('/api/images', auth, imageUpload.single('image'), asyncRoute(async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No image received' });
+  const extension = imageExtension(req.file.buffer);
+  if (!extension) return res.status(400).json({ error: 'Only JPG, PNG, WebP and GIF images are allowed' });
+  const name = `${crypto.randomUUID()}${extension}`;
+  await fsp.writeFile(path.join(IMAGE_DIR, name), req.file.buffer);
+  res.status(201).json({ url: `/uploads/images/${name}` });
+}));
+
+app.get('/uploads/images/:name', auth, (req, res) => {
+  if (!/^[0-9a-f-]{36}\.(jpg|png|gif|webp)$/.test(req.params.name)) return res.status(404).end();
+  res.sendFile(path.join(IMAGE_DIR, req.params.name), { maxAge: '30d', immutable: true }, (error) => {
+    if (error && !res.headersSent) res.status(error.statusCode === 404 ? 404 : 500).end();
+  });
+});
+
 async function currentUser(userId) {
   const { rows } = await db.query(`
     SELECT u.id, u.username, u.display_name, u.language, u.last_login_at,
@@ -1126,9 +1163,12 @@ app.post('/api/admin/reset', auth, adminOnly, asyncRoute(async (req,res) => {
 app.use('/api', (_req,res) => res.status(404).json({ error:'API route not found' }));
 app.get('/{*splat}', (_req,res) => res.sendFile(path.join(PUBLIC_DIR,'index.html')));
 
-app.use((error, _req, res, _next) => {
+app.use((error, req, res, _next) => {
   console.error(error);
   if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+    if (req.path === '/api/images') {
+      return res.status(400).json({ error: `Image is too large. Maximum size is ${IMAGE_MAX_BYTES / 1024 / 1024} MB.` });
+    }
     return res.status(400).json({ error: `Model file is too large. Maximum size is ${Math.floor(UPLOAD_MAX_BYTES / 1024 / 1024)} MB.` });
   }
   const message = process.env.NODE_ENV === 'production' && !error.expose ? 'Server error' : error.message;

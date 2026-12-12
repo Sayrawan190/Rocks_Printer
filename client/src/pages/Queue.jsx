@@ -92,7 +92,7 @@ export default function Queue() {
             const canEdit = pending && (own || me.is_admin);
             const adminPending = pending && me.is_admin;
             return (
-              <article key={i.id} className={`list-card${own ? ' mine' : ''}`}>
+              <article key={i.id} className="list-card">
                 <div className="lc-row">
                   <div className="thumb-wrap">
                     <ImageThumb url={i.image_url} />

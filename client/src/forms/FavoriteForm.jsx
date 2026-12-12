@@ -1,6 +1,6 @@
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { Field, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
+import { Field, ImageField, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
 import FilamentOptions from '../components/FilamentOptions.jsx';
 
 export default function FavoriteForm({ onDone }) {
@@ -29,7 +29,7 @@ export default function FavoriteForm({ onDone }) {
       </SelectField>
       <Field label={t('tags')} name="tags" placeholder="phone, useful" />
       <Field label={t('modelLink')} name="modelLink" type="url" />
-      <Field label={t('imageUrl')} name="imageUrl" type="url" />
+      <ImageField label={t('image')} name="imageUrl" />
       <TextAreaField label={t('notes')} name="notes" />
       <FormButtons onClose={closeModal} />
     </form>

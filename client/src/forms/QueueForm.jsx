@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { Field, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
+import { Field, ImageField, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
 import FilamentOptions from '../components/FilamentOptions.jsx';
 
 export default function QueueForm({ item = null, start = false, onDone }) {
@@ -70,7 +70,7 @@ export default function QueueForm({ item = null, start = false, onDone }) {
       {item?.model_file_name && (
         <p className="form-file-note full">{t('attachedModel')}: {item.model_file_name}</p>
       )}
-      <Field label={t('imageUrl')} name="imageUrl" type="url" defaultValue={item?.image_url} full />
+      <ImageField label={t('image')} name="imageUrl" defaultValue={item?.image_url} />
       <TextAreaField label={t('notes')} name="notes" defaultValue={item?.notes} />
       <FormButtons onClose={closeModal} />
     </form>

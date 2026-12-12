@@ -1,6 +1,6 @@
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { Field, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
+import { Field, ImageField, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
 
 const TYPES = ['Maintenance', 'Repair', 'Purchased Part', 'Upgrade', 'Cleaning', 'Calibration', 'Consumable Purchase', 'Other'];
 
@@ -39,7 +39,7 @@ export default function MaintenanceForm({ record = null, onDone }) {
       <Field label={t('totalCost')} name="totalCost" type="number" defaultValue={record?.total_cost || 0} required min="0" step="0.01" />
       <Field label={t('store')} name="storeName" defaultValue={record?.store_name} />
       <Field label={t('invoiceLink')} name="invoiceLink" type="url" defaultValue={record?.invoice_link} />
-      <Field label={t('receiptImage')} name="receiptImageUrl" type="url" defaultValue={record?.receipt_image_url} />
+      <ImageField label={t('receiptImageLabel')} name="receiptImageUrl" defaultValue={record?.receipt_image_url} />
       <TextAreaField label={t('description')} name="description" defaultValue={record?.description} />
       <div className="full">
         <span className="muted">{t('responsible')} / {t('amountPaid')}</span>
