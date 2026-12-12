@@ -78,4 +78,27 @@ function calculatePrintCost({ gramsUsed, durationMinutes, filament, ownerSuccess
   };
 }
 
-module.exports = { DEFAULT_PRINTER_COST_SETTINGS, normalizeSettings, calculatePrintCost };
+/**
+ * Re-prices a saved cost snapshot after its filament's price or weight changed. Only the filament share is
+ * recalculated: machine time, electricity and the success rate stay as they were when the print finished.
+ * Returns null when the filament has no usable price, so the caller can drop the snapshot and fall back to
+ * the live "cost information missing" calculation.
+ */
+function repriceCostSnapshot(snapshot, filament, result) {
+  const price = Number(filament?.priceSar);
+  const weight = Number(filament?.totalGrams);
+  const grams = Number(snapshot?.gramsUsed);
+  const machineCost = Number(snapshot?.machineCost);
+  const electricityCost = Number(snapshot?.electricityCost);
+  const successRateUsed = Number(snapshot?.successRateUsed);
+  if (filament?.priceSar === null || filament?.priceSar === undefined) return null;
+  if (!Number.isFinite(price) || price < 0 || !Number.isFinite(weight) || weight <= 0) return null;
+  if (![grams, machineCost, electricityCost].every(Number.isFinite) || !(successRateUsed > 0)) return null;
+
+  const filamentCost = grams * (price / weight);
+  const baseCost = filamentCost + machineCost + electricityCost;
+  const totalCost = result === 'Completed' ? baseCost / successRateUsed : baseCost;
+  return { ...snapshot, filamentCost, baseCost, failureRiskCost: totalCost - baseCost, totalCost, missing: [], isComplete: true };
+}
+
+module.exports = { DEFAULT_PRINTER_COST_SETTINGS, normalizeSettings, calculatePrintCost, repriceCostSnapshot };

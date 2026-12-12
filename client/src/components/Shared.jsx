@@ -26,6 +26,12 @@ export function ImageThumb({ url, size = 'md' }) {
   return <img className={`thumb ${size}`} src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
+// The filament's actual color as a dot; falls back to the generic spool icon when the color isn't known.
+export function FilamentSwatch({ hex, size = 14 }) {
+  if (!hex) return <Icon name="spool" size={size} />;
+  return <span className="filament-swatch" style={{ '--swatch': hex, width: size, height: size }} aria-hidden="true" />;
+}
+
 export function Avatar({ name = '', size = 'md' }) {
   return <span className={`avatar ${size}`} aria-hidden="true">{String(name || '?')[0]?.toUpperCase()}</span>;
 }

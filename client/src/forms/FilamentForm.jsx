@@ -13,6 +13,10 @@ export default function FilamentForm({ filament = null, onDone }) {
     const fd = new FormData(event.target);
     const data = Object.fromEntries(fd.entries());
     data.owners = fd.getAll('owners').map(Number);
+    if (!data.owners.length) {
+      toast(t('chooseOwner'), 'error');
+      return;
+    }
     const id = filament?.id;
     try {
       await api(id ? `/api/filaments/${id}` : '/api/filaments', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) });
@@ -28,7 +32,7 @@ export default function FilamentForm({ filament = null, onDone }) {
   return (
     <form className="form-grid" onSubmit={handleSubmit}>
       <Field label={t('title')} name="name" defaultValue={filament?.name} required />
-      <SelectField label={t('material')} name="material" defaultValue={filament?.material || 'PLA'}>
+      <SelectField label={t('material')} name="material" defaultValue={filament?.material || 'PLA'} required>
         {MATERIALS.map((v) => <option key={v} value={v}>{v}</option>)}
       </SelectField>
       
@@ -38,9 +42,9 @@ export default function FilamentForm({ filament = null, onDone }) {
       <Field label={t('colorHex')} name="colorHex" type="color" defaultValue={filament?.color_hex || '#64748b'} />
       <Field label={t('totalWeight')} name="totalGrams" type="number" defaultValue={filament?.total_grams || 1000} required min="0.1" step="0.1" />
       <Field label={t('remainingWeight')} name="remainingGrams" type="number" defaultValue={filament?.remaining_grams ?? 1000} required min="0" step="0.1" />
-      <Field label={t('price')} name="priceSar" type="number" defaultValue={filament?.price_sar} min="0" step="0.01" />
+      <Field label={t('price')} name="priceSar" type="number" defaultValue={filament?.price_sar} required min="0" step="0.01" />
       <Field label={t('purchaseDate')} name="purchaseDate" type="date" defaultValue={filament?.purchase_date?.slice(0, 10) || ''} />
-      <label className="full">
+      <label className="full is-required">
         <span>{t('owners')}</span>
         <div className="owner-badges">
           {users.map((u) => (

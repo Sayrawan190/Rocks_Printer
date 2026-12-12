@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtNum, fmtDate } from '../i18n.js';
-import { Avatar, Badge, Loader, StatCard } from '../components/Shared.jsx';
+import { Avatar, Badge, FilamentSwatch, Loader, StatCard } from '../components/Shared.jsx';
 import { LogoMark } from '../components/Brand.jsx';
 import Icon from '../components/Icon.jsx';
 import HistoryList from '../components/HistoryList.jsx';
@@ -100,7 +100,7 @@ function CurrentCard({ current, onChanged }) {
       <ProgressRing current={current} />
 
       <div className="detail-grid">
-        <div><small>{t('filament')}</small><b>{current.filament_name || '—'}</b></div>
+        <div><small>{t('filament')}</small><b className="with-swatch">{current.filament_name && <FilamentSwatch hex={current.filament_color_hex} />}{current.filament_name || '—'}</b></div>
         <div><small>{t('estimatedGrams')}</small><b>{fmtNum(current.estimated_grams, language, 1)}g</b></div>
         <div><small>{t('duration')}</small><b>{fmtNum(current.duration_minutes, language)} {t('minutes')}</b></div>
         <div><small>{t('started')}</small><b>{fmtDate(current.started_at, language, true)}</b></div>

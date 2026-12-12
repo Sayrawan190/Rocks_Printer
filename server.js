@@ -12,7 +12,7 @@ const bcrypt = require('bcryptjs');
 const pgSession = require('connect-pg-simple')(session);
 const db = require('./db');
 const push = require('./services/push');
-const { DEFAULT_PRINTER_COST_SETTINGS, normalizeSettings, calculatePrintCost } = require('./services/printCost');
+const { DEFAULT_PRINTER_COST_SETTINGS, normalizeSettings, calculatePrintCost, repriceCostSnapshot } = require('./services/printCost');
 
 const hasDatabaseConfig = process.env.DATABASE_URL || (
   process.env.PGHOST && process.env.PGDATABASE && process.env.PGUSER && process.env.PGPASSWORD
@@ -49,6 +49,8 @@ const DEFAULT_PASSWORD = '1234';
 const PRINT_COST_MIGRATION = '2026-09-10-print-costs';
 const MODEL_UPLOAD_MIGRATION = '2026-09-25-model-uploads';
 const BASIL_USERNAME_MIGRATION = '2026-12-03-rename-basel-to-basil';
+const HISTORY_BACKFILL_MIGRATION = '2026-12-12-history-for-finished-queue-items';
+const HISTORY_REPRICE_MIGRATION = '2026-12-12-reprice-history-to-current-filament';
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -183,6 +185,29 @@ async function runMigrations() {
       await client.query(`CREATE INDEX IF NOT EXISTS idx_queue_upload_cleanup ON queue_items(updated_at ASC)
         WHERE model_file_storage_name IS NOT NULL AND status IN ('Done', 'Failed', 'Canceled')`);
       await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [MODEL_UPLOAD_MIGRATION]);
+    }
+    // The queue now lists only Pending/Printing work. Finished requests that never got a history row
+    // (imported from Excel as already done/canceled) are copied into history once, so they stay visible.
+    // Runs once only: a history row someone deletes later must not come back.
+    const backfillMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [HISTORY_BACKFILL_MIGRATION]);
+    if (!backfillMigration.rowCount) {
+      await client.query(`INSERT INTO print_history
+          (queue_id,product_name,owner_id,filament_id,filament_name,filament_color,grams,result,duration_minutes,finished_at,model_link,image_url,note)
+        SELECT q.id, q.product_name, q.owner_id, q.filament_id, f.name, f.color,
+               CASE WHEN q.status='Canceled' THEN 0 ELSE q.estimated_grams END,
+               CASE q.status WHEN 'Done' THEN 'Completed' ELSE q.status END,
+               CASE WHEN q.status='Canceled' THEN 0 ELSE q.estimated_duration_minutes END,
+               q.updated_at, q.model_link, NULLIF(q.image_url,''), q.notes
+        FROM queue_items q LEFT JOIN filaments f ON f.id=q.filament_id
+        WHERE q.status IN ('Done','Failed','Canceled')
+          AND NOT EXISTS (SELECT 1 FROM print_history h WHERE h.queue_id=q.id)`);
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [HISTORY_BACKFILL_MIGRATION]);
+    }
+    // Costs saved before filament changes were applied to history may hold an old price (often 0); align them once.
+    const repriceMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [HISTORY_REPRICE_MIGRATION]);
+    if (!repriceMigration.rowCount) {
+      await repriceFilamentHistory(client);
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [HISTORY_REPRICE_MIGRATION]);
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -331,6 +356,20 @@ async function attachHistoryCosts(records, executor = db) {
   return records.map((record) => ({ ...record, cost: recordCost(record, settings, rates) }));
 }
 
+// Brings the saved costs of finished prints in line with their spool's current price and weight.
+// Prints without a snapshot already use the live price, so only saved snapshots need updating.
+async function repriceFilamentHistory(executor, filamentId = null) {
+  const { rows } = await executor.query(`SELECT h.id, h.result, h.cost_snapshot, f.price_sar, f.total_grams
+    FROM print_history h JOIN filaments f ON f.id = h.filament_id
+    WHERE h.cost_snapshot IS NOT NULL AND ($1::int IS NULL OR h.filament_id = $1)`, [filamentId]);
+  for (const row of rows) {
+    const repriced = repriceCostSnapshot(row.cost_snapshot, { priceSar: row.price_sar, totalGrams: row.total_grams }, row.result);
+    await executor.query('UPDATE print_history SET cost_snapshot=$1::jsonb WHERE id=$2',
+      [repriced ? JSON.stringify(repriced) : null, row.id]);
+  }
+  return rows.length;
+}
+
 async function snapshotHistoryCost(executor, historyId) {
   const { rows } = await executor.query(`${historySelect} WHERE h.id=$1`, [historyId]);
   // An edit creates a fresh final cost using the current inputs; do not reuse
@@ -418,7 +457,7 @@ async function notifyAll(client, payload) {
 
 const queueSelect = `
   SELECT q.*, u.display_name AS owner_name, f.name AS filament_name,
-         f.color AS filament_color, f.material, f.remaining_grams,
+         f.color AS filament_color, f.color_hex AS filament_color_hex, f.material, f.remaining_grams,
          f.owners AS filament_owners
   FROM queue_items q
   JOIN users u ON u.id = q.owner_id
@@ -435,7 +474,8 @@ const historySelect = `
          sb.display_name AS started_by_name, fb.display_name AS finished_by_name,
          q.estimated_grams AS original_estimated_grams, q.estimated_duration_minutes AS original_duration_minutes,
          q.priority AS original_priority, q.notes AS original_notes,
-         f.price_sar AS current_filament_price_sar, f.total_grams AS current_filament_total_grams
+         f.price_sar AS current_filament_price_sar, f.total_grams AS current_filament_total_grams,
+         f.color_hex AS filament_color_hex, q.model_file_name
   FROM print_history h JOIN users u ON u.id = h.owner_id
   LEFT JOIN users sb ON sb.id = h.started_by
   LEFT JOIN users fb ON fb.id = h.finished_by
@@ -497,8 +537,9 @@ app.put('/api/me/password', auth, asyncRoute(async (req, res) => {
 
 app.get('/api/dashboard', auth, asyncRoute(async (req, res) => {
   const [current, queue, filaments, history, favorites, maintenance] = await Promise.all([
-    db.query(`SELECT cp.*, u.display_name AS owner_name, sb.display_name AS started_by_name
-      FROM current_print cp JOIN users u ON u.id=cp.owner_id JOIN users sb ON sb.id=cp.started_by`),
+    db.query(`SELECT cp.*, u.display_name AS owner_name, sb.display_name AS started_by_name, f.color_hex AS filament_color_hex
+      FROM current_print cp JOIN users u ON u.id=cp.owner_id JOIN users sb ON sb.id=cp.started_by
+      LEFT JOIN filaments f ON f.id=cp.filament_id`),
     db.query(`SELECT COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE status='Pending')::int AS pending FROM queue_items`),
     db.query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(remaining_grams),0)::float AS grams FROM filaments`),
@@ -529,7 +570,8 @@ app.get('/api/dashboard', auth, asyncRoute(async (req, res) => {
 }));
 
 app.get('/api/queue', auth, asyncRoute(async (_req, res) => {
-  const { rows } = await db.query(`${queueSelect} ORDER BY CASE q.status WHEN 'Printing' THEN 0 WHEN 'Pending' THEN 1 ELSE 2 END, q.position, q.added_at`);
+  const { rows } = await db.query(`${queueSelect} WHERE q.status IN ('Pending','Printing')
+    ORDER BY CASE q.status WHEN 'Printing' THEN 0 ELSE 1 END, q.position, q.added_at`);
   res.json(rows);
 }));
 
@@ -815,22 +857,38 @@ app.post('/api/filaments', auth, adminOnly, asyncRoute(async (req, res) => {
   const total = validNumber(req.body.totalGrams, 0.01);
   const remaining = validNumber(req.body.remainingGrams, 0);
   const owners = listOwners(req.body.owners);
+  const price = validNumber(req.body.priceSar, 0);
   if (!req.body.name?.trim() || !req.body.color?.trim() || !total || remaining === null || remaining > total || !owners.length) return res.status(400).json({ error: 'Invalid filament fields' });
+  if (req.body.priceSar === '' || req.body.priceSar == null || price === null) return res.status(400).json({ error: 'Filament price is required' });
   const material = ['PLA','PLA+'].includes(req.body.material) ? req.body.material : 'PLA';
   const { rows } = await db.query(`INSERT INTO filaments(name,material,color,color_hex,total_grams,remaining_grams,owners,price_sar,purchase_date,notes)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [req.body.name.trim(),material,req.body.color.trim(),req.body.colorHex || '#64748b',
-    total,remaining,JSON.stringify(owners),req.body.priceSar || null,req.body.purchaseDate || null,req.body.notes || null]);
+    total,remaining,JSON.stringify(owners),price,req.body.purchaseDate || null,req.body.notes || null]);
   res.status(201).json(rows[0]);
 }));
 
 app.put('/api/filaments/:id', auth, adminOnly, asyncRoute(async (req, res) => {
   const total = validNumber(req.body.totalGrams, 0.01), remaining = validNumber(req.body.remainingGrams, 0);
   const owners = listOwners(req.body.owners);
-  if (!req.body.name?.trim() || !total || remaining === null || remaining > total || !owners.length) return res.status(400).json({ error: 'Invalid filament fields' });
+  const price = validNumber(req.body.priceSar, 0);
+  if (!req.body.name?.trim() || !req.body.color?.trim() || !total || remaining === null || remaining > total || !owners.length) return res.status(400).json({ error: 'Invalid filament fields' });
+  if (req.body.priceSar === '' || req.body.priceSar == null || price === null) return res.status(400).json({ error: 'Filament price is required' });
   const material = ['PLA','PLA+'].includes(req.body.material) ? req.body.material : 'PLA';
-  await db.query(`UPDATE filaments SET name=$1,material=$2,color=$3,color_hex=$4,total_grams=$5,remaining_grams=$6,
-    owners=$7,price_sar=$8,purchase_date=$9,notes=$10 WHERE id=$11`, [req.body.name.trim(),material,req.body.color,
-    req.body.colorHex || '#64748b',total,remaining,JSON.stringify(owners),req.body.priceSar || null,req.body.purchaseDate || null,req.body.notes || null,req.params.id]);
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    await client.query(`UPDATE filaments SET name=$1,material=$2,color=$3,color_hex=$4,total_grams=$5,remaining_grams=$6,
+      owners=$7,price_sar=$8,purchase_date=$9,notes=$10 WHERE id=$11`, [req.body.name.trim(),material,req.body.color,
+      req.body.colorHex || '#64748b',total,remaining,JSON.stringify(owners),price,req.body.purchaseDate || null,req.body.notes || null,req.params.id]);
+    // Past prints follow the spool's current price, so fixing a missing or wrong price corrects their cost too.
+    await repriceFilamentHistory(client, Number(req.params.id));
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
   res.json({ ok: true });
 }));
 
@@ -861,6 +919,27 @@ app.put('/api/printer-cost-settings', auth, adminOnly, asyncRoute(async (req, re
 app.get('/api/history', auth, asyncRoute(async (_req, res) => {
   const { rows } = await db.query(`${historySelect} ORDER BY h.finished_at DESC`);
   res.json(await attachHistoryCosts(rows));
+}));
+
+app.get('/api/history/:id/model-file', auth, asyncRoute(async (req, res) => {
+  const record = (await db.query(`SELECT h.owner_id, q.id AS queue_id, q.model_file_name, q.model_file_storage_name
+    FROM print_history h LEFT JOIN queue_items q ON q.id = h.queue_id WHERE h.id=$1`, [req.params.id])).rows[0];
+  if (!record) return res.status(404).json({ error: 'History record not found' });
+  const user = await currentUser(req.session.userId);
+  if (!user.is_admin && record.owner_id !== user.id) return res.status(403).json({ error: 'You cannot download this file' });
+  if (!record.model_file_storage_name || !record.model_file_name) {
+    return res.status(404).json({ error: 'No model file is attached to this print' });
+  }
+  const filePath = storedUploadPath(record.model_file_storage_name);
+  try {
+    await fsp.access(filePath);
+  } catch (error) {
+    if (error.code === 'ENOENT') await clearModelFileMetadata(record.queue_id);
+    return res.status(404).json({ error: 'The model file is no longer available' });
+  }
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.download(filePath, record.model_file_name);
 }));
 
 async function verifyPassword(userId, password) {

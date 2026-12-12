@@ -11,11 +11,11 @@ export function Field({ label, name, type = 'text', defaultValue = '', full = fa
   );
 }
 
-export function TextAreaField({ label, name, defaultValue = '', full = true }) {
+export function TextAreaField({ label, name, defaultValue = '', full = true, ...rest }) {
   return (
     <label className={full ? 'full' : ''}>
       <span>{label}</span>
-      <textarea name={name} defaultValue={defaultValue ?? ''} />
+      <textarea name={name} defaultValue={defaultValue ?? ''} {...rest} />
     </label>
   );
 }

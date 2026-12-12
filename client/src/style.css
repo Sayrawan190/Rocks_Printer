@@ -223,6 +223,14 @@ select {
 .form-grid label { display: grid; gap: 7px; font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 .form-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
 .form-grid .full { grid-column: 1 / -1; }
+
+/* Orange asterisk on every required field: any label wrapping a required input, select or textarea,
+   plus groups that can't carry `required` themselves (e.g. owner checkboxes) marked with .is-required. */
+label:has(> input[required], > select[required], > textarea[required]) > span:first-child::after,
+.is-required > span:first-child::after,
+.is-required > .field-label::after {
+  content: " *"; color: var(--orange); font-weight: 800;
+}
 .form-grid > a.btn { grid-column: 1 / -1; }
 .check-row { display: flex !important; align-items: center; gap: 10px !important; color: var(--text) !important; font-weight: 500 !important; }
 .form-error { color: var(--red); font-size: 0.85rem; }
@@ -530,6 +538,7 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
   transition: border-color 0.2s, transform 0.15s;
 }
 .lc-row { display: flex; align-items: center; gap: 12px; }
+.lc-row > a { display: block; flex: none; line-height: 0; }
 .lc-main { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .lc-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .lc-title h3 {
@@ -1009,3 +1018,11 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* filament color dot (queue, history, current print) */
+.filament-swatch {
+  display: inline-block; flex: none; border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1.5px var(--line-strong), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.with-swatch { display: inline-flex; align-items: center; gap: 6px; }

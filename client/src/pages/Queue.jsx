@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate, fmtNum } from '../i18n.js';
-import { Avatar, Badge, Empty, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
+import { Avatar, Badge, FilamentSwatch, Empty, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
 import Icon from '../components/Icon.jsx';
 import QueueForm from '../forms/QueueForm.jsx';
 
@@ -11,7 +11,6 @@ export default function Queue() {
   const [items, setItems] = useState(null);
   const [search, setSearch] = useState('');
   const [owner, setOwner] = useState('');
-  const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
 
   const load = useCallback(async () => {
@@ -30,9 +29,8 @@ export default function Queue() {
     return items.filter((i) => [i.product_name, i.owner_name, i.filament_name, i.material, i.filament_color, i.notes, i.status, i.priority]
       .join(' ').toLowerCase().includes(q)
       && (!owner || i.owner_name === owner)
-      && (!status || i.status === status)
       && (!priority || i.priority === priority));
-  }, [items, search, owner, status, priority]);
+  }, [items, search, owner, priority]);
 
   function openAdd() {
     openModal(t('addRequest'), <QueueForm onDone={load} />);
@@ -76,7 +74,6 @@ export default function Queue() {
       <div className="toolbar">
         <SearchBox value={search} onChange={setSearch} />
         <div className="filter-row">
-          <FilterSelect value={status} onChange={setStatus} list={['Pending', 'Printing', 'Done', 'Failed', 'Canceled']} allLabel={t('allStatuses')} labelFor={(v) => t(v.toLowerCase())} />
           <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
           <FilterSelect value={priority} onChange={setPriority} list={['Low', 'Normal', 'High']} allLabel={t('allPriorities')} labelFor={(v) => t(v.toLowerCase())} />
         </div>
@@ -101,11 +98,11 @@ export default function Queue() {
                   <div className="lc-main">
                     <div className="lc-title">
                       <h3>{i.product_name}</h3>
-                      <Badge value={i.status} />
+                      {i.status === 'Printing' && <Badge value={i.status} />}
                     </div>
                     <div className="lc-meta">
                       <span><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
-                      <span><Icon name="spool" size={14} />{i.filament_name || '—'}</span>
+                      <span><FilamentSwatch hex={i.filament_color_hex} />{i.filament_name || '—'}</span>
                       <span><Icon name="layers" size={14} />{fmtNum(i.estimated_grams, language, 1)}g</span>
                     </div>
                   </div>
