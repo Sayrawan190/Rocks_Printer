@@ -109,7 +109,8 @@ export const extraWords = {
 export function fmtDate(value, language, includeTime = false) {
   if (!value) return '—';
   return new Intl.DateTimeFormat(
-    language === 'ar' ? 'ar-SA' : 'en-GB',
+    // ar-SA defaults to the Hijri calendar; dates are always shown in Gregorian.
+    language === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB',
     includeTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }
   ).format(new Date(value));
 }
