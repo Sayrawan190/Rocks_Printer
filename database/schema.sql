@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS queue_items (
   image_url TEXT,
   estimated_grams NUMERIC(10,2) NOT NULL CHECK (estimated_grams > 0),
   estimated_duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK (estimated_duration_minutes > 0),
-  priority VARCHAR(10) NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High')),
+  priority VARCHAR(10) NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High','NotNow')),
   notes TEXT,
   status VARCHAR(12) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending','Printing','Done','Failed','Canceled')),
   position INTEGER NOT NULL DEFAULT 0,

@@ -2,6 +2,7 @@ import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { Field, SelectField, TextAreaField, FormButtons } from '../components/FormFields.jsx';
 import FilamentOptions from '../components/FilamentOptions.jsx';
+import { QUEUE_PRIORITIES } from '../components/Shared.jsx';
 
 export default function HistoryRequeueForm({ record, onDone }) {
   const { t, closeModal, toast, navigate } = useApp();
@@ -32,7 +33,7 @@ export default function HistoryRequeueForm({ record, onDone }) {
         <FilamentOptions ownOnly ownerId={record.owner_id} />
       </SelectField>
       <SelectField label={t('priority')} name="priority" defaultValue={priority}>
-        {['Low', 'Normal', 'High'].map((v) => <option key={v} value={v}>{t(v.toLowerCase())}</option>)}
+        {QUEUE_PRIORITIES.map((v) => <option key={v} value={v}>{t(v.toLowerCase())}</option>)}
       </SelectField>
       <Field label={t('estimatedGrams')} name="estimatedGrams" type="number" defaultValue={estimatedGrams} required min="0.1" step="0.1" />
       <Field label={t('durationMinutes')} name="estimatedDurationMinutes" type="number" defaultValue={duration} required min="1" />

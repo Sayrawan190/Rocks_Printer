@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { fmtDate, fmtNum } from '../i18n.js';
-import { Avatar, Badge, FilamentSwatch, Empty, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
+import { Avatar, Badge, FilamentSwatch, Empty, QUEUE_PRIORITIES, FilterSelect, IconButton, ImageThumb, Loader, PageHead, SearchBox } from '../components/Shared.jsx';
 import Icon from '../components/Icon.jsx';
 import QueueForm from '../forms/QueueForm.jsx';
 
@@ -63,7 +63,8 @@ export default function Queue() {
   }
 
   if (!items) return <Loader />;
-  const pendingIds = items.filter((i) => i.status === 'Pending').map((i) => i.id);
+  // Requests marked "not now" stay listed but take no place in line.
+  const pendingIds = items.filter((i) => i.status === 'Pending' && i.priority !== 'NotNow').map((i) => i.id);
 
   return (
     <>
@@ -75,7 +76,7 @@ export default function Queue() {
         <SearchBox value={search} onChange={setSearch} />
         <div className="filter-row">
           <FilterSelect value={owner} onChange={setOwner} list={users.map((u) => u.display_name)} allLabel={t('allOwners')} />
-          <FilterSelect value={priority} onChange={setPriority} list={['Low', 'Normal', 'High']} allLabel={t('allPriorities')} labelFor={(v) => t(v.toLowerCase())} />
+          <FilterSelect value={priority} onChange={setPriority} list={QUEUE_PRIORITIES} allLabel={t('allPriorities')} labelFor={(v) => t(v.toLowerCase())} />
         </div>
       </div>
       {!filtered.length ? (
@@ -88,12 +89,14 @@ export default function Queue() {
             const position = pendingIds.indexOf(i.id) + 1;
             const canEdit = pending && (own || me.is_admin);
             const adminPending = pending && me.is_admin;
+            const onHold = pending && i.priority === 'NotNow';
             return (
-              <article key={i.id} className="list-card">
+              <article key={i.id} className={`list-card${onHold ? ' on-hold' : ''}`}>
                 <div className="lc-row">
                   <div className="thumb-wrap">
                     <ImageThumb url={i.image_url} />
                     {position > 0 && <span className="position" dir="ltr">#{position}</span>}
+                    {onHold && <span className="position hold" title={t('notnow')}><Icon name="stop" size={12} strokeWidth={2.4} /></span>}
                   </div>
                   <div className="lc-main">
                     <div className="lc-title">
@@ -127,7 +130,7 @@ export default function Queue() {
                     {adminPending && <IconButton icon="down" label={t('moveDown')} onClick={() => handleReorder(i.id, 'down')} />}
                     {canEdit && <IconButton icon="edit" label={t('edit')} onClick={() => openEdit(i)} />}
                     {canEdit && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />}
-                    {adminPending && (
+                    {adminPending && !onHold && (
                       <button className="btn primary small" type="button" onClick={() => openStart(i)}>
                         <Icon name="play" size={14} />{t('startPrinting')}
                       </button>

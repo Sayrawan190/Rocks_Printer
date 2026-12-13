@@ -41,6 +41,9 @@ export default function Favorites() {
   function openAdd() {
     openModal(t('addFavorite'), <FavoriteForm onDone={load} />);
   }
+  function openEdit(item) {
+    openModal(t('editFavorite'), <FavoriteForm item={item} onDone={load} />);
+  }
   function openMoveToQueue(item) {
     openModal(t('moveToQueue'), <FavoriteQueueForm item={item} onDone={load} />);
   }
@@ -99,6 +102,7 @@ export default function Favorites() {
               <div className="lc-foot">
                 <span className="lc-foot-meta"><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
                 <div className="row-actions">
+                  {(i.owner_id === me.id || me.is_admin) && <IconButton icon="edit" label={t('edit')} onClick={() => openEdit(i)} />}
                   {(i.owner_id === me.id || me.is_admin) && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />}
                   {i.owner_id === me.id && (
                     <button className="btn primary small" type="button" onClick={() => openMoveToQueue(i)}>

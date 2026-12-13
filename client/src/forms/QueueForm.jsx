@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { Field, ImageField, TextAreaField, SelectField, FormButtons } from '../components/FormFields.jsx';
 import FilamentOptions from '../components/FilamentOptions.jsx';
+import { QUEUE_PRIORITIES } from '../components/Shared.jsx';
 
 export default function QueueForm({ item = null, start = false, onDone }) {
   const { t, me, users, closeModal, toast, navigate, loadNotifications } = useApp();
@@ -44,7 +45,7 @@ export default function QueueForm({ item = null, start = false, onDone }) {
       <Field label={t('estimatedGrams')} name="estimatedGrams" type="number" defaultValue={item?.estimated_grams} required min="0.1" step="0.1" />
       <Field label={t('durationMinutes')} name="estimatedDurationMinutes" type="number" defaultValue={item?.estimated_duration_minutes || 60} required min="1" />
       <SelectField label={t('priority')} name="priority" defaultValue={item?.priority || 'Normal'}>
-        {['Low', 'Normal', 'High'].map((v) => <option key={v} value={v}>{t(v.toLowerCase())}</option>)}
+        {QUEUE_PRIORITIES.map((v) => <option key={v} value={v}>{t(v.toLowerCase())}</option>)}
       </SelectField>
       <Field label={t('modelLink')} name="modelLink" type="url" defaultValue={item?.model_link} />
       {!item && !start && (

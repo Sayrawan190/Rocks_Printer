@@ -51,6 +51,9 @@ const MODEL_UPLOAD_MIGRATION = '2026-09-25-model-uploads';
 const BASIL_USERNAME_MIGRATION = '2026-12-03-rename-basel-to-basil';
 const HISTORY_BACKFILL_MIGRATION = '2026-12-12-history-for-finished-queue-items';
 const HISTORY_REPRICE_MIGRATION = '2026-12-12-reprice-history-to-current-filament';
+const NOT_NOW_PRIORITY_MIGRATION = '2026-12-13-queue-priority-not-now';
+// 'NotNow' keeps a request in the queue without making it the next print.
+const QUEUE_PRIORITIES = ['Low','Normal','High','NotNow'];
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -208,6 +211,12 @@ async function runMigrations() {
     if (!repriceMigration.rowCount) {
       await repriceFilamentHistory(client);
       await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [HISTORY_REPRICE_MIGRATION]);
+    }
+    const notNowMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [NOT_NOW_PRIORITY_MIGRATION]);
+    if (!notNowMigration.rowCount) {
+      await client.query(`ALTER TABLE queue_items DROP CONSTRAINT IF EXISTS queue_items_priority_check,
+        ADD CONSTRAINT queue_items_priority_check CHECK (priority IN ('Low','Normal','High','NotNow'))`);
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [NOT_NOW_PRIORITY_MIGRATION]);
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -571,7 +580,7 @@ app.get('/api/dashboard', auth, asyncRoute(async (req, res) => {
 
 app.get('/api/queue', auth, asyncRoute(async (_req, res) => {
   const { rows } = await db.query(`${queueSelect} WHERE q.status IN ('Pending','Printing')
-    ORDER BY CASE q.status WHEN 'Printing' THEN 0 ELSE 1 END, q.position, q.added_at`);
+    ORDER BY CASE WHEN q.status='Printing' THEN 0 WHEN q.priority='NotNow' THEN 2 ELSE 1 END, q.position, q.added_at`);
   res.json(rows);
 }));
 
@@ -619,7 +628,7 @@ app.post('/api/queue', auth, upload.single('modelFile'), asyncRoute(async (req, 
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,(SELECT COALESCE(MAX(position),0)+1 FROM queue_items)) RETURNING *`,
       [ownerId, req.body.productName.trim(), req.body.filamentId, modelLink || null,
        uploadedFile?.originalname || null, uploadedFile?.filename || null, uploadedFile?.size || null, uploadedFile ? new Date() : null,
-       req.body.imageUrl || null, grams, Math.round(duration), ['Low','Normal','High'].includes(req.body.priority) ? req.body.priority : 'Normal', req.body.notes || null]);
+       req.body.imageUrl || null, grams, Math.round(duration), QUEUE_PRIORITIES.includes(req.body.priority) ? req.body.priority : 'Normal', req.body.notes || null]);
     saved = true;
     await db.query('INSERT INTO queue_logs(queue_id,action,actor_id) VALUES($1,$2,$3)', [result.rows[0].id, 'Added', req.session.userId]);
     const admin = await db.query('SELECT user_id FROM admin_permissions WHERE singleton=TRUE');
@@ -653,7 +662,7 @@ app.put('/api/queue/:id', auth, asyncRoute(async (req, res) => {
   await db.query(`UPDATE queue_items SET product_name=$1,filament_id=$2,model_link=$3,image_url=$4,
     estimated_grams=$5,estimated_duration_minutes=$6,priority=$7,notes=$8,updated_at=NOW() WHERE id=$9`,
     [req.body.productName?.trim() || item.product_name, filamentId, modelLink || null,
-     req.body.imageUrl ?? item.image_url, grams, Math.round(duration), req.body.priority || item.priority,
+     req.body.imageUrl ?? item.image_url, grams, Math.round(duration), QUEUE_PRIORITIES.includes(req.body.priority) ? req.body.priority : item.priority,
      req.body.notes ?? item.notes, item.id]);
   res.json({ ok: true });
 }));
@@ -697,8 +706,10 @@ app.post('/api/queue/:id/reorder', auth, adminOnly, asyncRoute(async (req, res) 
   const direction = req.body.direction === 'up' ? -1 : 1;
   const item = (await db.query('SELECT * FROM queue_items WHERE id=$1 AND status=$2', [req.params.id, 'Pending'])).rows[0];
   if (!item) return res.status(404).json({ error: 'Pending queue item not found' });
-  const neighbor = (await db.query(`SELECT * FROM queue_items WHERE status='Pending' AND
-    position ${direction < 0 ? '<' : '>'} $1 ORDER BY position ${direction < 0 ? 'DESC' : 'ASC'} LIMIT 1`, [item.position])).rows[0];
+  // "Not now" requests are listed after the rest, so an item only swaps with one in its own group.
+  const neighbor = (await db.query(`SELECT * FROM queue_items WHERE status='Pending' AND (priority='NotNow')=$2 AND
+    position ${direction < 0 ? '<' : '>'} $1 ORDER BY position ${direction < 0 ? 'DESC' : 'ASC'} LIMIT 1`,
+    [item.position, item.priority === 'NotNow'])).rows[0];
   if (neighbor) {
     const client = await db.getClient();
     try { await client.query('BEGIN');
@@ -827,6 +838,21 @@ app.delete('/api/favorites/:id', auth, asyncRoute(async (req, res) => {
   if (!user.is_admin && favorite.owner_id !== user.id) return res.status(403).json({ error: 'Cannot delete this favorite' });
   await db.query('DELETE FROM favorites WHERE id=$1', [favorite.id]);
   res.json({ ok: true });
+}));
+
+app.put('/api/favorites/:id', auth, asyncRoute(async (req, res) => {
+  const favorite = (await db.query('SELECT * FROM favorites WHERE id=$1', [req.params.id])).rows[0];
+  const user = await currentUser(req.session.userId);
+  if (!favorite) return res.status(404).json({ error: 'Favorite not found' });
+  if (!user.is_admin && favorite.owner_id !== user.id) return res.status(403).json({ error: 'Cannot edit this favorite' });
+  if (!req.body.productName?.trim()) return res.status(400).json({ error: 'Product name is required' });
+  const tags = String(req.body.tags || '').split(',').map(v => v.trim()).filter(Boolean);
+  const grams = req.body.estimatedGrams ? validNumber(req.body.estimatedGrams, 0.01) : null;
+  const { rows } = await db.query(`UPDATE favorites SET product_name=$1,model_link=$2,image_url=$3,notes=$4,
+    estimated_grams=$5,preferred_filament_id=$6,tags=$7 WHERE id=$8 RETURNING *`,
+    [req.body.productName.trim(),req.body.modelLink || null,req.body.imageUrl || null,req.body.notes || null,
+     grams,req.body.filamentId || null,tags,favorite.id]);
+  res.json(rows[0]);
 }));
 
 app.post('/api/favorites/:id/to-queue', auth, asyncRoute(async (req, res) => {
@@ -1015,7 +1041,7 @@ app.post('/api/history/:id/requeue', auth, adminOnly, asyncRoute(async (req, res
   const filamentId = req.body.filamentId || record.filament_id;
   const grams = validNumber(req.body.estimatedGrams ?? record.original_estimated_grams ?? (record.grams > 0 ? record.grams : null), 0.01);
   const duration = validNumber(req.body.estimatedDurationMinutes ?? record.original_duration_minutes ?? record.duration_minutes, 1) || 60;
-  const priority = ['Low','Normal','High'].includes(req.body.priority) ? req.body.priority : (record.original_priority || 'Normal');
+  const priority = QUEUE_PRIORITIES.includes(req.body.priority) ? req.body.priority : (record.original_priority || 'Normal');
   if (!filamentId || !grams) return res.status(400).json({ error: 'Choose an available filament and grams' });
   const spool = (await db.query('SELECT * FROM filaments WHERE id=$1', [filamentId])).rows[0];
   if (!spool) return res.status(404).json({ error: 'Filament not found' });

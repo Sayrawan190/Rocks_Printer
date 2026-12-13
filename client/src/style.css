@@ -426,6 +426,8 @@ label:has(> input[required], > select[required], > textarea[required]) > span:fi
 .badge.canceled, .badge.paused, .badge.low { color: var(--amber); background: rgba(242, 179, 61, 0.12); border-color: rgba(242, 179, 61, 0.24); }
 .badge.printing, .badge.pending, .badge.upgrade, .badge.admin { color: var(--orange); background: var(--orange-soft); border-color: var(--orange-line); }
 .badge.printing::before { animation: pulse 1.4s infinite; }
+.badge.notnow { color: var(--muted); background: var(--surface-2); border-color: var(--line-strong); }
+.badge.notnow::before { border-radius: 1px; background: var(--red); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
 .avatar {
@@ -574,6 +576,9 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
   font-family: var(--font-display); font-size: 0.56rem;
   border: 2px solid var(--surface);
 }
+.position.hold { padding: 0; min-width: 22px; background: var(--red); color: #fff; }
+.list-card.on-hold { border-style: dashed; }
+.list-card.on-hold .thumb-wrap > :first-child, .list-card.on-hold .lc-title h3 { opacity: 0.55; }
 .pay-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .pay-chip { padding: 5px 11px; border-radius: 99px; background: var(--surface-2); font-size: 0.78rem; color: var(--muted); }
 .pay-chip b { color: var(--text); margin-inline-start: 4px; }

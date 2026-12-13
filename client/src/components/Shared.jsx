@@ -3,6 +3,9 @@ import { useApp } from '../AppContext.jsx';
 import Icon from './Icon.jsx';
 import { LogoMark } from './Brand.jsx';
 
+// 'NotNow' keeps a request in the queue but marks it as not to be printed yet.
+export const QUEUE_PRIORITIES = ['Low', 'Normal', 'High', 'NotNow'];
+
 export function Badge({ value }) {
   const { t } = useApp();
   const cls = String(value).toLowerCase().replaceAll(' ', '-');
