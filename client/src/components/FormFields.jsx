@@ -6,7 +6,7 @@ export function Field({ label, name, type = 'text', defaultValue = '', full = fa
   return (
     <label className={full ? 'full' : ''}>
       <span>{label}</span>
-      <input name={name} type={type} defaultValue={defaultValue ?? ''} {...rest} />
+      <input name={name} type={type} {...(rest.value === undefined ? { defaultValue: defaultValue ?? '' } : {})} {...rest} />
     </label>
   );
 }

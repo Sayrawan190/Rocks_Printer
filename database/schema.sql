@@ -151,15 +151,21 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE TABLE IF NOT EXISTS maintenance_records (
   id SERIAL PRIMARY KEY,
   title VARCHAR(160) NOT NULL,
-  type VARCHAR(30) NOT NULL CHECK (type IN ('Maintenance','Repair','Purchased Part','Upgrade','Cleaning','Calibration','Consumable Purchase','Other')),
+  type VARCHAR(30) NOT NULL CHECK (type IN ('Filament','Maintenance','Repair','Purchased Part','Upgrade','Cleaning','Calibration','Consumable Purchase','Other')),
   description TEXT,
   maintenance_date DATE NOT NULL,
-  printer_name VARCHAR(120) NOT NULL DEFAULT 'Ender 3 V3 SE',
+  printer_name VARCHAR(120) DEFAULT 'Ender 3 V3 SE',
   total_cost NUMERIC(10,2) NOT NULL CHECK (total_cost >= 0),
   store_name VARCHAR(160),
   invoice_link TEXT,
   receipt_image_url TEXT,
   notes TEXT,
+  payment_mode VARCHAR(12) NOT NULL DEFAULT 'OneTime' CHECK (payment_mode IN ('OneTime','Installments')),
+  payer_id INTEGER REFERENCES users(id),
+  installment_count INTEGER,
+  installment_interval VARCHAR(10),
+  first_due_date DATE,
+  filament_id INTEGER REFERENCES filaments(id) ON DELETE SET NULL,
   created_by INTEGER NOT NULL REFERENCES users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -172,6 +178,22 @@ CREATE TABLE IF NOT EXISTS maintenance_payments (
   amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
   UNIQUE (maintenance_id, user_id)
 );
+
+-- Transfers each sharer owes the person who paid the store, for payments split into installments.
+CREATE TABLE IF NOT EXISTS payment_installments (
+  id BIGSERIAL PRIMARY KEY,
+  maintenance_id INTEGER NOT NULL REFERENCES maintenance_records(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  seq INTEGER NOT NULL CHECK (seq > 0),
+  due_date DATE NOT NULL,
+  amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+  reported_at TIMESTAMPTZ,
+  paid_at TIMESTAMPTZ,
+  confirmed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  last_reminded_on DATE,
+  UNIQUE (maintenance_id, user_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_installments_unpaid_due ON payment_installments(due_date) WHERE paid_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS login_history (
   id BIGSERIAL PRIMARY KEY,

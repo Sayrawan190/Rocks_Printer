@@ -10,7 +10,7 @@ const PAGE_META = {
   inventory: ['inventory', 'inventorySubtitle'],
   statistics: ['statistics', 'statisticsSubtitle'],
   history: ['history', 'historySubtitle'],
-  maintenance: ['maintenance', 'maintenanceSubtitle'],
+  maintenance: ['payments', 'maintenanceSubtitle'],
   admin: ['adminPanel', 'adminSubtitle']
 };
 

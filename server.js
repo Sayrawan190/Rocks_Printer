@@ -54,6 +54,14 @@ const HISTORY_REPRICE_MIGRATION = '2026-12-12-reprice-history-to-current-filamen
 const NOT_NOW_PRIORITY_MIGRATION = '2026-12-13-queue-priority-not-now';
 // 'NotNow' keeps a request in the queue without making it the next print.
 const QUEUE_PRIORITIES = ['Low','Normal','High','NotNow'];
+const PAYMENTS_MIGRATION = '2026-12-13-payments-and-installments';
+// The "maintenance" records now hold any shared payment; the old types stay valid for existing rows.
+const PAYMENT_TYPES = ['Filament','Maintenance','Repair','Purchased Part','Upgrade','Cleaning','Calibration','Consumable Purchase','Other'];
+const INSTALLMENT_INTERVALS = ['Monthly','Weekly'];
+const MAX_INSTALLMENTS = 36;
+// Installment reminders go out once a day, from this hour on (Saudi time, UTC+3 all year).
+const REMINDER_HOUR_RIYADH = 9;
+const REMINDER_CHECK_MS = 60 * 60 * 1000;
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -217,6 +225,37 @@ async function runMigrations() {
       await client.query(`ALTER TABLE queue_items DROP CONSTRAINT IF EXISTS queue_items_priority_check,
         ADD CONSTRAINT queue_items_priority_check CHECK (priority IN ('Low','Normal','High','NotNow'))`);
       await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [NOT_NOW_PRIORITY_MIGRATION]);
+    }
+    const paymentsMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [PAYMENTS_MIGRATION]);
+    if (!paymentsMigration.rowCount) {
+      await client.query(`ALTER TABLE maintenance_records
+        ADD COLUMN IF NOT EXISTS payment_mode VARCHAR(12) NOT NULL DEFAULT 'OneTime',
+        ADD COLUMN IF NOT EXISTS payer_id INTEGER REFERENCES users(id),
+        ADD COLUMN IF NOT EXISTS installment_count INTEGER,
+        ADD COLUMN IF NOT EXISTS installment_interval VARCHAR(10),
+        ADD COLUMN IF NOT EXISTS first_due_date DATE,
+        ADD COLUMN IF NOT EXISTS filament_id INTEGER REFERENCES filaments(id) ON DELETE SET NULL,
+        ALTER COLUMN printer_name DROP NOT NULL`);
+      await client.query(`ALTER TABLE maintenance_records
+        DROP CONSTRAINT IF EXISTS maintenance_records_type_check,
+        DROP CONSTRAINT IF EXISTS maintenance_records_payment_mode_check,
+        ADD CONSTRAINT maintenance_records_type_check CHECK (type IN ('Filament','Maintenance','Repair','Purchased Part','Upgrade','Cleaning','Calibration','Consumable Purchase','Other')),
+        ADD CONSTRAINT maintenance_records_payment_mode_check CHECK (payment_mode IN ('OneTime','Installments'))`);
+      await client.query(`CREATE TABLE IF NOT EXISTS payment_installments (
+        id BIGSERIAL PRIMARY KEY,
+        maintenance_id INTEGER NOT NULL REFERENCES maintenance_records(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        due_date DATE NOT NULL,
+        amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+        reported_at TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        confirmed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        last_reminded_on DATE,
+        UNIQUE (maintenance_id, user_id, seq)
+      )`);
+      await client.query('CREATE INDEX IF NOT EXISTS idx_installments_unpaid_due ON payment_installments(due_date) WHERE paid_at IS NULL');
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [PAYMENTS_MIGRATION]);
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -423,8 +462,26 @@ const notificationText = {
     ar: (p) => ({ title: 'الفيلمنت منخفض', message: `${p.name} تبقى منه ${p.remaining} جم.` })
   },
   maintenance: {
-    en: (p) => ({ title: 'Maintenance added', message: `${p.title} was added to maintenance records.` }),
-    ar: (p) => ({ title: 'إضافة صيانة', message: `تمت إضافة '${p.title}' إلى سجل الصيانة.` })
+    en: (p) => ({ title: 'Payment added', message: `'${p.title}' was added to payments.` }),
+    ar: (p) => ({ title: 'دفعة جديدة', message: `تمت إضافة '${p.title}' إلى المدفوعات.` })
+  },
+  installment_due: {
+    en: (p) => ({
+      title: 'Installment reminder',
+      message: `${p.daysLeft > 0 ? `${p.daysLeft} days left` : p.daysLeft === 0 ? 'Due today' : `${-p.daysLeft} days late`}: transfer ${p.amount} SAR to ${p.payer}. Installment ${p.seq} of ${p.count} for '${p.title}'.`
+    }),
+    ar: (p) => ({
+      title: 'تذكير بالقسط',
+      message: `${p.daysLeft > 0 ? `باقي ${p.daysLeft} أيام` : p.daysLeft === 0 ? 'اليوم موعد القسط' : `القسط متأخر ${-p.daysLeft} يوم`}: حوّل لـ${p.payer} ${p.amount} ر.س. القسط ${p.seq} من ${p.count} لـ'${p.title}'.`
+    })
+  },
+  installment_reported: {
+    en: (p) => ({ title: 'Installment transferred', message: `${p.name} says they transferred ${p.amount} SAR to you (installment ${p.seq} of '${p.title}'). Confirm it in Payments.` }),
+    ar: (p) => ({ title: 'تحويل قسط', message: `${p.name} حوّل لك ${p.amount} ر.س (القسط ${p.seq} من '${p.title}'). أكّد الاستلام من صفحة المدفوعات.` })
+  },
+  installment_confirmed: {
+    en: (p) => ({ title: 'Installment received', message: `${p.payer} confirmed receiving ${p.amount} SAR (installment ${p.seq} of '${p.title}').` }),
+    ar: (p) => ({ title: 'تم استلام القسط', message: `${p.payer} أكّد استلام ${p.amount} ر.س (القسط ${p.seq} من '${p.title}').` })
   },
   admin_changed: {
     en: (p) => ({ title: 'Admin changed', message: `${p.name} is now the Admin.` }),
@@ -1115,53 +1172,203 @@ app.put('/api/notifications/read-all', auth, asyncRoute(async (req, res) => {
   res.json({ ok: true });
 }));
 
+const money = (value) => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const isDateText = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+
 app.get('/api/maintenance', auth, asyncRoute(async (_req, res) => {
-  const { rows } = await db.query(`SELECT m.*,cb.display_name AS created_by_name,
-    COALESCE(jsonb_agg(jsonb_build_object('user_id',mp.user_id,'user_name',u.display_name,'amount',mp.amount))
-      FILTER (WHERE mp.id IS NOT NULL),'[]') AS payments
+  const { rows } = await db.query(`SELECT m.*, to_char(m.first_due_date,'YYYY-MM-DD') AS first_due_date,
+    cb.display_name AS created_by_name, pr.display_name AS payer_name,
+    f.name AS filament_name, f.color_hex AS filament_color_hex,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('user_id',mp.user_id,'user_name',u.display_name,'amount',mp.amount) ORDER BY u.id)
+      FROM maintenance_payments mp JOIN users u ON u.id=mp.user_id WHERE mp.maintenance_id=m.id),'[]') AS payments,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pi.id,'user_id',pi.user_id,'user_name',u.display_name,'seq',pi.seq,
+      'due_date',to_char(pi.due_date,'YYYY-MM-DD'),'amount',pi.amount,'reported_at',pi.reported_at,'paid_at',pi.paid_at)
+      ORDER BY pi.due_date,u.id) FROM payment_installments pi JOIN users u ON u.id=pi.user_id WHERE pi.maintenance_id=m.id),'[]') AS installments
     FROM maintenance_records m JOIN users cb ON cb.id=m.created_by
-    LEFT JOIN maintenance_payments mp ON mp.maintenance_id=m.id LEFT JOIN users u ON u.id=mp.user_id
-    GROUP BY m.id,cb.display_name ORDER BY m.maintenance_date DESC,m.id DESC`);
+    LEFT JOIN users pr ON pr.id=m.payer_id LEFT JOIN filaments f ON f.id=m.filament_id
+    ORDER BY m.maintenance_date DESC,m.id DESC`);
   res.json(rows);
 }));
 
+// Splits each sharer's amount over the plan; the payer paid the store directly, so owes no transfers.
+// Paid/reported state is kept for the same person and installment number when a plan is edited.
+async function rebuildInstallments(client, recordId, plan, payments) {
+  const old = (await client.query(`SELECT user_id,seq,reported_at,paid_at,confirmed_by,last_reminded_on::text AS last_reminded_on
+    FROM payment_installments WHERE maintenance_id=$1`, [recordId])).rows;
+  await client.query('DELETE FROM payment_installments WHERE maintenance_id=$1', [recordId]);
+  if (!plan) return;
+  const previous = new Map(old.map(row => [`${row.user_id}:${row.seq}`, row]));
+  const unit = plan.interval === 'Weekly' ? 'weeks' : 'months';
+  for (const payment of payments) {
+    if (payment.userId === plan.payerId || payment.amount <= 0) continue;
+    const cents = Math.round(payment.amount * 100);
+    const base = Math.floor(cents / plan.count);
+    for (let seq = 1; seq <= plan.count; seq++) {
+      const amount = (seq === plan.count ? cents - base * (plan.count - 1) : base) / 100;
+      const prev = previous.get(`${payment.userId}:${seq}`);
+      await client.query(`INSERT INTO payment_installments
+        (maintenance_id,user_id,seq,due_date,amount,reported_at,paid_at,confirmed_by,last_reminded_on)
+        VALUES($1,$2,$3,($4::date + make_interval(${unit} => $5::int))::date,$6,$7,$8,$9,$10)`,
+        [recordId, payment.userId, seq, plan.firstDue, seq - 1, amount,
+         prev?.reported_at || null, prev?.paid_at || null, prev?.confirmed_by || null, prev?.last_reminded_on || null]);
+    }
+  }
+}
+
 async function saveMaintenance(req, res, id = null) {
-  const cost = validNumber(req.body.totalCost, 0);
-  const payments = Array.isArray(req.body.payments) ? req.body.payments.map(p => ({ userId:Number(p.userId), amount:validNumber(p.amount,0) })) : [];
-  if (!req.body.title?.trim() || !req.body.type || !req.body.date || cost === null || payments.some(p => !p.userId || p.amount === null)) return res.status(400).json({ error: 'Invalid maintenance fields' });
+  const user = await currentUser(req.session.userId);
+  const body = req.body;
+  const cost = validNumber(body.totalCost, 0);
+  const payments = Array.isArray(body.payments) ? body.payments.map(p => ({ userId:Number(p.userId), amount:validNumber(p.amount,0) })) : [];
+  if (!body.title?.trim() || !PAYMENT_TYPES.includes(body.type) || !isDateText(body.date) || cost === null || payments.some(p => !p.userId || p.amount === null)) {
+    return res.status(400).json({ error: 'Invalid payment fields' });
+  }
   const paid = payments.reduce((sum,p) => sum + p.amount, 0);
   if (Math.abs(paid - cost) > 0.009) return res.status(400).json({ error: 'Payments must equal total cost' });
+
+  let plan = null;
+  if (body.paymentMode === 'Installments') {
+    plan = { count:Number(body.installmentCount), interval:body.installmentInterval, firstDue:body.firstDueDate, payerId:Number(body.payerId) };
+    if (!Number.isInteger(plan.count) || plan.count < 2 || plan.count > MAX_INSTALLMENTS) return res.status(400).json({ error: `Installments must be between 2 and ${MAX_INSTALLMENTS}` });
+    if (!INSTALLMENT_INTERVALS.includes(plan.interval) || !isDateText(plan.firstDue)) return res.status(400).json({ error: 'Choose how often installments are due and the first due date' });
+    if (!(await db.query('SELECT 1 FROM users WHERE id=$1', [plan.payerId])).rowCount) return res.status(400).json({ error: 'Choose who paid the store' });
+  }
+
+  // A filament payment can point at a spool in the inventory, or add a new one.
+  const filamentMode = body.type === 'Filament' ? body.filamentMode : '';
+  let filamentId = null;
+  let newSpool = null;
+  if (filamentMode === 'existing') {
+    filamentId = Number(body.filamentId);
+    if (!filamentId || !(await db.query('SELECT 1 FROM filaments WHERE id=$1', [filamentId])).rowCount) return res.status(400).json({ error: 'Choose a filament spool' });
+  } else if (filamentMode === 'new') {
+    const total = validNumber(body.spoolGrams, 0.01);
+    if (!body.spoolName?.trim() || !body.spoolColor?.trim() || !total) return res.status(400).json({ error: 'Enter the new spool name, color and weight' });
+    const sharers = payments.filter(p => p.amount > 0).map(p => p.userId);
+    newSpool = {
+      name:body.spoolName.trim(), material:['PLA','PLA+'].includes(body.spoolMaterial) ? body.spoolMaterial : 'PLA',
+      color:body.spoolColor.trim(), colorHex:body.spoolColorHex || '#64748b', total,
+      owners:sharers.length ? sharers : [plan?.payerId || user.id]
+    };
+  }
+
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
+    if (id) {
+      const existing = (await client.query('SELECT created_by FROM maintenance_records WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      if (!existing) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Payment not found' }); }
+      if (!user.is_admin && existing.created_by !== user.id) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'You cannot edit this payment' }); }
+    }
+    if (newSpool) {
+      const spool = await client.query(`INSERT INTO filaments(name,material,color,color_hex,total_grams,remaining_grams,owners,price_sar,purchase_date,notes)
+        VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9) RETURNING id`, [newSpool.name,newSpool.material,newSpool.color,newSpool.colorHex,
+        newSpool.total,JSON.stringify(newSpool.owners),cost,body.date,body.notes || null]);
+      filamentId = spool.rows[0].id;
+    }
+    const values = [body.title.trim(),body.type,body.description || null,body.date,body.printerName?.trim() || null,cost,
+      body.storeName || null,body.invoiceLink || null,body.receiptImageUrl || null,body.notes || null,
+      plan ? 'Installments' : 'OneTime',plan?.payerId || null,plan?.count || null,plan?.interval || null,plan?.firstDue || null,filamentId];
     let recordId = id;
     if (id) {
-      const result = await client.query(`UPDATE maintenance_records SET title=$1,type=$2,description=$3,maintenance_date=$4,
-        printer_name=$5,total_cost=$6,store_name=$7,invoice_link=$8,receipt_image_url=$9,notes=$10,updated_at=NOW()
-        WHERE id=$11 RETURNING id`, [req.body.title.trim(),req.body.type,req.body.description || null,req.body.date,
-        req.body.printerName || 'Ender 3 V3 SE',cost,req.body.storeName || null,req.body.invoiceLink || null,
-        req.body.receiptImageUrl || null,req.body.notes || null,id]);
-      if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Maintenance record not found' }); }
+      await client.query(`UPDATE maintenance_records SET title=$1,type=$2,description=$3,maintenance_date=$4,
+        printer_name=$5,total_cost=$6,store_name=$7,invoice_link=$8,receipt_image_url=$9,notes=$10,
+        payment_mode=$11,payer_id=$12,installment_count=$13,installment_interval=$14,first_due_date=$15,filament_id=$16,updated_at=NOW()
+        WHERE id=$17`, [...values, id]);
       await client.query('DELETE FROM maintenance_payments WHERE maintenance_id=$1', [id]);
     } else {
       const result = await client.query(`INSERT INTO maintenance_records(title,type,description,maintenance_date,printer_name,total_cost,
-        store_name,invoice_link,receipt_image_url,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [req.body.title.trim(),req.body.type,req.body.description || null,req.body.date,req.body.printerName || 'Ender 3 V3 SE',
-        cost,req.body.storeName || null,req.body.invoiceLink || null,req.body.receiptImageUrl || null,req.body.notes || null,req.user.id]);
+        store_name,invoice_link,receipt_image_url,notes,payment_mode,payer_id,installment_count,installment_interval,first_due_date,filament_id,created_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, [...values, user.id]);
       recordId = result.rows[0].id;
     }
     for (const p of payments) await client.query('INSERT INTO maintenance_payments(maintenance_id,user_id,amount) VALUES($1,$2,$3)', [recordId,p.userId,p.amount]);
-    if (!id) await notifyAll(client, { type:'maintenance', params:{ title:req.body.title }, entityId:recordId, createdBy:req.user.id });
+    await rebuildInstallments(client, recordId, plan, payments);
+    if (!id) await notifyAll(client, { type:'maintenance', params:{ title:body.title.trim() }, entityId:recordId, createdBy:user.id });
     await client.query('COMMIT');
-    res.status(id ? 200 : 201).json({ ok: true, id:recordId });
+    res.status(id ? 200 : 201).json({ ok: true, id:recordId, filamentId });
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
 
-app.post('/api/maintenance', auth, adminOnly, asyncRoute((req,res) => saveMaintenance(req,res)));
-app.put('/api/maintenance/:id', auth, adminOnly, asyncRoute((req,res) => saveMaintenance(req,res,Number(req.params.id))));
-app.delete('/api/maintenance/:id', auth, adminOnly, asyncRoute(async (req,res) => {
+app.post('/api/maintenance', auth, asyncRoute((req,res) => saveMaintenance(req,res)));
+app.put('/api/maintenance/:id', auth, asyncRoute((req,res) => saveMaintenance(req,res,Number(req.params.id))));
+app.delete('/api/maintenance/:id', auth, asyncRoute(async (req,res) => {
+  const user = await currentUser(req.session.userId);
+  const record = (await db.query('SELECT created_by FROM maintenance_records WHERE id=$1', [req.params.id])).rows[0];
+  if (!record) return res.status(404).json({ error: 'Payment not found' });
+  if (!user.is_admin && record.created_by !== user.id) return res.status(403).json({ error: 'You cannot delete this payment' });
   await db.query('DELETE FROM maintenance_records WHERE id=$1', [req.params.id]); res.json({ ok:true });
 }));
+
+async function findInstallment(id) {
+  return (await db.query(`SELECT pi.*, m.title, m.payer_id, u.display_name AS user_name, pr.display_name AS payer_name
+    FROM payment_installments pi JOIN maintenance_records m ON m.id=pi.maintenance_id
+    JOIN users u ON u.id=pi.user_id LEFT JOIN users pr ON pr.id=m.payer_id WHERE pi.id=$1`, [id])).rows[0];
+}
+
+// The person who owes says they transferred; reminders stop and the payer is asked to confirm.
+app.post('/api/installments/:id/report', auth, asyncRoute(async (req,res) => {
+  const item = await findInstallment(req.params.id);
+  if (!item) return res.status(404).json({ error: 'Installment not found' });
+  if (item.user_id !== req.session.userId) return res.status(403).json({ error: 'Only the person who owes this installment can report it' });
+  if (item.paid_at) return res.status(400).json({ error: 'This installment is already confirmed' });
+  const client = await db.getClient();
+  try { await client.query('BEGIN');
+    await client.query('UPDATE payment_installments SET reported_at=NOW() WHERE id=$1', [item.id]);
+    if (item.payer_id) await addNotification(client, { userId:item.payer_id, type:'installment_reported',
+      params:{ name:item.user_name, amount:money(item.amount), seq:item.seq, title:item.title }, entityId:item.maintenance_id, createdBy:req.session.userId });
+    await client.query('COMMIT');
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+  res.json({ ok:true });
+}));
+
+// Only the payer who receives the money (or the Admin) confirms it arrived.
+app.post('/api/installments/:id/confirm', auth, asyncRoute(async (req,res) => {
+  const item = await findInstallment(req.params.id);
+  const user = await currentUser(req.session.userId);
+  if (!item) return res.status(404).json({ error: 'Installment not found' });
+  if (!user.is_admin && item.payer_id !== user.id) return res.status(403).json({ error: 'Only the payer can confirm this installment' });
+  const undo = req.body.undo === true;
+  const client = await db.getClient();
+  try { await client.query('BEGIN');
+    if (undo) {
+      await client.query('UPDATE payment_installments SET paid_at=NULL,confirmed_by=NULL,reported_at=NULL WHERE id=$1', [item.id]);
+    } else if (!item.paid_at) {
+      await client.query('UPDATE payment_installments SET paid_at=NOW(),confirmed_by=$1,reported_at=COALESCE(reported_at,NOW()) WHERE id=$2', [user.id, item.id]);
+      await addNotification(client, { userId:item.user_id, type:'installment_confirmed',
+        params:{ payer:item.payer_name || user.display_name, amount:money(item.amount), seq:item.seq, title:item.title }, entityId:item.maintenance_id, createdBy:user.id });
+    }
+    await client.query('COMMIT');
+  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+  res.json({ ok:true });
+}));
+
+// Reminds whoever owes an unpaid installment: 3 days before, on the day, then every 2 days while late.
+// last_reminded_on keeps it to one reminder a day even though the check runs every hour.
+async function sendInstallmentReminders() {
+  if (new Date(Date.now() + 3 * 3600 * 1000).getUTCHours() < REMINDER_HOUR_RIYADH) return;
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(`WITH today AS (SELECT (NOW() AT TIME ZONE 'Asia/Riyadh')::date AS d)
+      UPDATE payment_installments pi SET last_reminded_on=today.d
+      FROM today, maintenance_records m, users payer
+      WHERE m.id=pi.maintenance_id AND payer.id=m.payer_id AND m.payment_mode='Installments'
+        AND pi.paid_at IS NULL AND pi.reported_at IS NULL AND pi.amount > 0
+        AND pi.last_reminded_on IS DISTINCT FROM today.d
+        AND (pi.due_date - today.d = 3 OR pi.due_date = today.d OR (pi.due_date < today.d AND (today.d - pi.due_date) % 2 = 0))
+      RETURNING pi.user_id, pi.maintenance_id, pi.seq, pi.amount, (pi.due_date - today.d) AS days_left,
+        m.title, m.installment_count, payer.display_name AS payer_name`);
+    for (const r of rows) {
+      await addNotification(client, { userId:r.user_id, type:'installment_due', entityId:r.maintenance_id,
+        params:{ daysLeft:r.days_left, payer:r.payer_name, amount:money(r.amount), seq:r.seq, count:r.installment_count, title:r.title } });
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Installment reminders failed:', error);
+  } finally { client.release(); }
+}
 
 app.get('/api/statistics', auth, asyncRoute(async (_req, res) => {
   const users = await db.query(`SELECT u.id,u.display_name,
@@ -1218,7 +1425,7 @@ app.post('/api/admin/users/:id/reset-password', auth, adminOnly, asyncRoute(asyn
 }));
 
 app.get('/api/admin/export', auth, adminOnly, asyncRoute(async (_req,res) => {
-  const tables = ['users','admin_permissions','app_settings','filaments','queue_items','queue_logs','current_print','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments'];
+  const tables = ['users','admin_permissions','app_settings','filaments','queue_items','queue_logs','current_print','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments','payment_installments'];
   const data = {};
   for (const table of tables) data[table] = (await db.query(`SELECT * FROM ${table}`)).rows;
   res.setHeader('Content-Disposition', `attachment; filename="print-hub-${new Date().toISOString().slice(0,10)}.json"`);
@@ -1228,12 +1435,12 @@ app.get('/api/admin/export', auth, adminOnly, asyncRoute(async (_req,res) => {
 app.post('/api/admin/import', auth, adminOnly, asyncRoute(async (req,res) => {
   const payload = req.body?.data;
   if (!payload || typeof payload !== 'object') return res.status(400).json({ error:'Invalid export file' });
-  const order = ['users','admin_permissions','app_settings','filaments','queue_items','queue_logs','current_print','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments'];
+  const order = ['users','admin_permissions','app_settings','filaments','queue_items','queue_logs','current_print','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments','payment_installments'];
   if (!Array.isArray(payload.users) || !payload.users.length) return res.status(400).json({ error:'Import must contain users' });
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
-    await client.query(`TRUNCATE maintenance_payments,maintenance_records,notifications,filament_logs,print_history,
+    await client.query(`TRUNCATE payment_installments,maintenance_payments,maintenance_records,notifications,filament_logs,print_history,
       favorites,current_print,queue_logs,queue_items,filaments,app_settings,admin_permissions,users RESTART IDENTITY CASCADE`);
     for (const table of order) {
       const rows = Array.isArray(payload[table]) ? payload[table] : [];
@@ -1245,7 +1452,7 @@ app.post('/api/admin/import', auth, adminOnly, asyncRoute(async (req,res) => {
         await client.query(`INSERT INTO ${table} (${quoted}) VALUES (${placeholders})`, columns.map(column => row[column]));
       }
     }
-    for (const table of ['users','filaments','queue_items','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments','queue_logs']) {
+    for (const table of ['users','filaments','queue_items','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments','payment_installments','queue_logs']) {
       const serialColumn = table === 'print_history' || table === 'filament_logs' || table === 'notifications' || table === 'maintenance_payments' || table === 'queue_logs' ? 'id' : 'id';
       await client.query(`SELECT setval(pg_get_serial_sequence('${table}','${serialColumn}'), COALESCE((SELECT MAX(id) FROM ${table}),1), TRUE)`);
     }
@@ -1258,7 +1465,7 @@ app.post('/api/admin/reset', auth, adminOnly, asyncRoute(async (req,res) => {
   if (req.body.confirm !== 'RESET') return res.status(400).json({ error:'Type RESET to confirm' });
   const client = await db.getClient();
   try { await client.query('BEGIN');
-    await client.query('TRUNCATE current_print,queue_logs,filament_logs,print_history,queue_items,favorites,notifications,maintenance_payments,maintenance_records RESTART IDENTITY CASCADE');
+    await client.query('TRUNCATE current_print,queue_logs,filament_logs,print_history,queue_items,favorites,notifications,payment_installments,maintenance_payments,maintenance_records RESTART IDENTITY CASCADE');
     await client.query('UPDATE admin_permissions SET user_id=(SELECT id FROM users WHERE username=$1),updated_at=NOW() WHERE singleton=TRUE', ['Abdullah']);
     await client.query('COMMIT');
   } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
@@ -1288,6 +1495,8 @@ async function start() {
     console.error('Push notifications disabled:', error.message);
   }
   app.listen(PORT, () => console.log(`Print Hub running at http://localhost:${PORT}`));
+  setTimeout(sendInstallmentReminders, 15 * 1000);
+  setInterval(sendInstallmentReminders, REMINDER_CHECK_MS);
 }
 
 start().catch((error) => {

@@ -5,7 +5,7 @@ export const NAV_ITEMS = [
   { page: 'favorites', icon: 'star', key: 'favorites' },
   { page: 'history', icon: 'history', key: 'history' },
   { page: 'statistics', icon: 'chart', key: 'statistics' },
-  { page: 'maintenance', icon: 'wrench', key: 'maintenance' }
+  { page: 'maintenance', icon: 'coins', key: 'payments' }
 ];
 
 export const ADMIN_ITEM = { page: 'admin', icon: 'shield', key: 'adminPanel' };
