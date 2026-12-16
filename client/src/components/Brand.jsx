@@ -1,35 +1,45 @@
-import { useId } from 'react';
+// Official ROCKS logo files (client/public/brand). Never redraw, recolour, stretch or add effects.
+// The symbol is the same on dark and light; the wordmark and stacked logo have a version per background.
 
-// ROCKS symbol: three-point crown resting on a cracked rock.
-// Cracks are cut out with a mask so the mark works on any background.
+const SYMBOL_RATIO = 218.5 / 234.5;   // width / height of the symbol artwork
+const WORDMARK_RATIO = 545.5 / 113;
+const STACKED_RATIO = 545.5 / 402;
+
+// The symbol (three peaks). `size` is its height in px; keep it at 16px or more.
 export function LogoMark({ size = 40, className = '', title = 'ROCKS' }) {
-  const id = useId().replace(/:/g, '');
   return (
-    <svg className={`logo-mark ${className}`} width={size} height={size} viewBox="4 4 92 92" role="img" aria-label={title}>
-      <defs>
-        <mask id={`rk-${id}`}>
-          <rect x="0" y="0" width="100" height="100" fill="#fff" />
-          <path
-            d="M50 48 46 61 53 72 48 92M46 61 34 65 16 63M34 65 31 78 8 82M53 72 66 67 84 69M66 67 70 80 92 83"
-            fill="none" stroke="#000" strokeWidth="3.4" strokeLinejoin="round"
-          />
-        </mask>
-      </defs>
-      <path fill="currentColor" d="M31 46 26 22 39 33 50 8 61 33 74 22 69 46Z" />
-      <path fill="currentColor" mask={`url(#rk-${id})`} d="M38 50h24l10 5 8 9 6 12 6 14H8l6-14 6-12 8-9Z" />
-    </svg>
+    <img
+      className={`logo-mark ${className}`}
+      src="/brand/rocks-symbol.svg"
+      width={Math.round(size * SYMBOL_RATIO)}
+      height={size}
+      alt={title}
+      draggable="false"
+    />
   );
 }
 
-export function Wordmark({ className = '' }) {
-  return <span className={`wordmark ${className}`} dir="ltr">ROCKS</span>;
+// Wide wordmark; swaps to the light-background version in light mode. Keep it 90px wide or more.
+export function Wordmark({ height = 26, className = '' }) {
+  const width = Math.round(height * WORDMARK_RATIO);
+  return (
+    <span className={`wordmark ${className}`} role="img" aria-label="ROCKS" dir="ltr">
+      <img className="on-dark" src="/brand/rocks-wordmark-on-dark.svg" width={width} height={height} alt="" draggable="false" />
+      <img className="on-light" src="/brand/rocks-wordmark-on-light.svg" width={width} height={height} alt="" draggable="false" />
+    </span>
+  );
 }
 
-export function BrandLockup({ size = 34, className = '' }) {
+// Primary stacked logo, used on dark surfaces only (login). Keep it 80px tall or more.
+export function StackedLogo({ width = 200, className = '' }) {
   return (
-    <span className={`brand-lockup ${className}`} dir="ltr">
-      <LogoMark size={size} />
-      <Wordmark />
-    </span>
+    <img
+      className={`stacked-logo ${className}`}
+      src="/brand/rocks-stacked-on-dark.svg"
+      width={width}
+      height={Math.round(width / STACKED_RATIO)}
+      alt="ROCKS"
+      draggable="false"
+    />
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
-import { LogoMark, Wordmark } from './Brand.jsx';
+import { StackedLogo } from './Brand.jsx';
 
 export default function Login() {
   const { t, language, setLanguage, setMe } = useApp();
@@ -35,9 +35,8 @@ export default function Login() {
   return (
     <div className="login-shell">
       <div className="login-scene" aria-hidden="true">
-        <span className="login-beam" />
         <svg className="login-mountains" viewBox="0 0 400 120" preserveAspectRatio="none">
-          <path d="M0 120V78l38-26 26 18 34-40 30 30 22-12 40 46 30-34 26 22 38-48 34 34 24-14 58 44v22Z" />
+          <path d="M0 120V84l70-44 44 30 86-62 72 58 46-24 82 46v32Z" />
         </svg>
       </div>
       <button className="lang-switch" type="button" onClick={() => setLanguage(language === 'en' ? 'ar' : 'en')}>
@@ -45,12 +44,7 @@ export default function Login() {
       </button>
 
       <header className="login-hero">
-        <LogoMark size={92} className="login-logo" />
-        <Wordmark className="login-wordmark" />
-        <p className="login-tagline" dir={language === 'ar' ? 'rtl' : 'ltr'}>
-          <span>{t('taglineIdea')}</span>
-          <span>{t('taglineMake')}</span>
-        </p>
+        <StackedLogo width={196} className="login-logo" />
       </header>
 
       <section className="login-card">

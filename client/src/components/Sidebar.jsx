@@ -1,6 +1,6 @@
 import { useApp } from '../AppContext.jsx';
 import Icon from './Icon.jsx';
-import { BrandLockup } from './Brand.jsx';
+import { Wordmark } from './Brand.jsx';
 import { ADMIN_ITEM, NAV_ITEMS } from '../nav.js';
 
 
@@ -12,7 +12,7 @@ export default function Sidebar({ onAdd }) {
   return (
     <aside className="sidebar">
       <button className="sidebar-brand" type="button" onClick={() => navigate('home')} aria-label="ROCKS">
-        <BrandLockup size={30} />
+        <Wordmark height={28} />
       </button>
       <button className="btn primary wide sidebar-cta" type="button" onClick={onAdd}>
         <Icon name="plus" /> {t('addRequest')}

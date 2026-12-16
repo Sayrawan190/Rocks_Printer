@@ -45,7 +45,12 @@ function ProgressRing({ current }) {
         <circle className="ring-fill" cx="60" cy="60" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - state.progress)} />
       </svg>
       <div className="ring-center">
-        <strong className="countdown" dir="ltr">{clock(state.remaining)}</strong>
+        {/* Cinzel digits are proportional: each digit gets a fixed cell so the timer doesn't jitter. */}
+        <strong className="countdown" dir="ltr" aria-label={clock(state.remaining)}>
+          {clock(state.remaining).split('').map((ch, i) => (
+            <span key={i} className={ch === ':' ? 'sep' : 'digit'} aria-hidden="true">{ch}</span>
+          ))}
+        </strong>
         <small>{t('timeRemaining')}</small>
         <span className="ring-percent" dir="ltr">{Math.round(state.progress * 100)}%</span>
       </div>
