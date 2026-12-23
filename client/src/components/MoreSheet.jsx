@@ -6,7 +6,7 @@ import { ADMIN_ITEM, NAV_ITEMS } from '../nav.js';
 
 const IN_TABS = ['home', 'queue', 'inventory'];
 
-export default function MoreSheet() {
+export default function MoreSheet({ onCalculate }) {
   const { t, me, page, navigate, drawer, setDrawer, language, setLanguage, theme, setTheme } = useApp();
   const items = [...NAV_ITEMS.filter((i) => !IN_TABS.includes(i.page)), ...(me?.is_admin ? [ADMIN_ITEM] : [])];
 
@@ -24,6 +24,10 @@ export default function MoreSheet() {
             <span>{t(item.key)}</span>
           </button>
         ))}
+        <button type="button" className="nav-tile" onClick={onCalculate}>
+          <span className="nav-tile-icon"><Icon name="calculator" size={22} /></span>
+          <span>{t('costCalculator')}</span>
+        </button>
       </div>
 
       <p className="group-label">{t('settings')}</p>

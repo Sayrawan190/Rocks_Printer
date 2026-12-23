@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
-import { api } from '../api.js';
 import { PUSH_CHANGED, currentSubscription, disablePush, enablePush, needsInstallForPush, pushSupported } from '../push.js';
 import Icon from './Icon.jsx';
 import InstallGuide from './InstallGuide.jsx';
@@ -55,15 +54,6 @@ export default function PushSettings() {
     }
   }
 
-  async function sendTest() {
-    try {
-      const { delivered } = await api('/api/push/test', { method: 'POST' });
-      toast(delivered ? t('pushTestSent') : t('pushNoDevice'), delivered ? 'success' : 'error');
-    } catch (error) {
-      toast(error.message, 'error');
-    }
-  }
-
   const sub = {
     loading: '…',
     install: t('pushNeedsInstall'),
@@ -99,13 +89,6 @@ export default function PushSettings() {
             </button>
           )}
         </div>
-      )}
-      {state === 'on' && (
-        <button type="button" className="settings-row link-row" onClick={sendTest}>
-          <span className="settings-icon"><Icon name="check" /></span>
-          <span className="settings-label">{t('pushTest')}</span>
-          <Icon name="chevron" className="row-chevron" />
-        </button>
       )}
     </>
   );

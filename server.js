@@ -992,6 +992,31 @@ app.get('/api/printer-cost-settings', auth, asyncRoute(async (_req, res) => {
   res.json(await readPrinterCostSettings());
 }));
 
+// Cost calculator: prices a print that hasn't happened yet, with the same formula and settings a finished
+// print uses, as if it completes (so the requester's failure risk is included).
+app.post('/api/cost-estimate', auth, asyncRoute(async (req, res) => {
+  const filamentId = Number(req.body?.filamentId);
+  if (!Number.isInteger(filamentId)) return res.status(400).json({ error: 'Filament is required' });
+  const userId = Number(req.session.userId);
+  const [filamentResult, settings, rates] = await Promise.all([
+    db.query('SELECT price_sar, total_grams FROM filaments WHERE id=$1', [filamentId]),
+    readPrinterCostSettings(),
+    successRatesForHistory(db, [userId])
+  ]);
+  const filament = filamentResult.rows[0];
+  if (!filament) return res.status(404).json({ error: 'Filament not found' });
+  res.json(calculatePrintCost({
+    gramsUsed: req.body.grams,
+    durationMinutes: req.body.durationMinutes,
+    // A spool with no price must show as "missing", not as free.
+    filament: { priceSar: filament.price_sar ?? undefined, totalGrams: filament.total_grams },
+    ownerSuccessRate: rates.ownerRates.get(userId),
+    globalSuccessRate: rates.globalRate,
+    result: 'Completed',
+    settings
+  }));
+}));
+
 app.put('/api/printer-cost-settings', auth, adminOnly, asyncRoute(async (req, res) => {
   const settings = normalizeSettings(req.body);
   await db.query(`INSERT INTO app_settings(key,value,updated_at) VALUES($1,$2::jsonb,NOW())
@@ -1139,16 +1164,6 @@ app.post('/api/push/unsubscribe', auth, asyncRoute(async (req, res) => {
   const endpoint = String(req.body?.endpoint || '');
   if (endpoint) await db.query('DELETE FROM push_subscriptions WHERE endpoint=$1 AND user_id=$2', [endpoint, req.session.userId]);
   res.json({ ok: true });
-}));
-
-app.post('/api/push/test', auth, asyncRoute(async (req, res) => {
-  const { rows } = await db.query('SELECT language FROM users WHERE id=$1', [req.session.userId]);
-  const lang = rows[0]?.language === 'en' ? 'en' : 'ar';
-  const text = lang === 'en'
-    ? { title: 'ROCKS', body: 'Notifications are working on this device.' }
-    : { title: 'ROCKS', body: 'الإشعارات تعمل على هذا الجهاز.' };
-  const delivered = await push.sendToUser(db, req.session.userId, { ...text, lang, tag: 'test' });
-  res.json({ ok: true, delivered });
 }));
 
 app.get('/api/notifications', auth, asyncRoute(async (req, res) => {

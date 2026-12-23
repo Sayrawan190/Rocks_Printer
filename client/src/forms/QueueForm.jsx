@@ -5,12 +5,14 @@ import { Field, ImageField, TextAreaField, SelectField, FormButtons } from '../c
 import FilamentOptions from '../components/FilamentOptions.jsx';
 import { QUEUE_PRIORITIES } from '../components/Shared.jsx';
 
-export default function QueueForm({ item = null, start = false, onDone }) {
+// `prefill` seeds a new request's filament, grams and duration (from the cost calculator).
+export default function QueueForm({ item = null, prefill = null, start = false, onDone }) {
   const { t, me, users, closeModal, toast, navigate, loadNotifications } = useApp();
   const own = !start;
   const canAssign = me.is_admin && !item && !start;
   const [ownerId, setOwnerId] = useState(item?.owner_id ?? me.id);
   const [selectedModelFile, setSelectedModelFile] = useState('');
+  const seed = item ?? prefill;
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -39,11 +41,11 @@ export default function QueueForm({ item = null, start = false, onDone }) {
           {users.map((u) => <option key={u.id} value={u.id}>{u.display_name}</option>)}
         </SelectField>
       )}
-      <SelectField label={t('filament')} name="filamentId" defaultValue={item?.filament_id ?? ''}>
+      <SelectField label={t('filament')} name="filamentId" defaultValue={seed?.filament_id ?? ''}>
         <FilamentOptions ownOnly={own} ownerId={own ? ownerId : null} />
       </SelectField>
-      <Field label={t('estimatedGrams')} name="estimatedGrams" type="number" defaultValue={item?.estimated_grams} required min="0.1" step="0.1" />
-      <Field label={t('durationMinutes')} name="estimatedDurationMinutes" type="number" defaultValue={item?.estimated_duration_minutes || 60} required min="1" />
+      <Field label={t('estimatedGrams')} name="estimatedGrams" type="number" defaultValue={seed?.estimated_grams} required min="0.1" step="0.1" />
+      <Field label={t('durationMinutes')} name="estimatedDurationMinutes" type="number" defaultValue={seed?.estimated_duration_minutes || 60} required min="1" />
       <SelectField label={t('priority')} name="priority" defaultValue={item?.priority || 'Normal'}>
         {QUEUE_PRIORITIES.map((v) => <option key={v} value={v}>{t(v.toLowerCase())}</option>)}
       </SelectField>

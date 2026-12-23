@@ -8,6 +8,7 @@ import NotificationDrawer from './NotificationDrawer.jsx';
 import ProfileDrawer from './ProfileDrawer.jsx';
 import Modal from './Modal.jsx';
 import QueueForm from '../forms/QueueForm.jsx';
+import CostCalculatorForm from '../forms/CostCalculatorForm.jsx';
 import Home from '../pages/Home.jsx';
 import Queue from '../pages/Queue.jsx';
 import Favorites from '../pages/Favorites.jsx';
@@ -46,16 +47,21 @@ export default function Shell() {
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [page]);
 
-  const openAdd = useCallback(() => {
+  const openRequest = useCallback((prefill = null) => {
     setDrawer(null);
-    openModal(t('addRequest'), <QueueForm onDone={() => setVersion((v) => v + 1)} />);
+    openModal(t('addRequest'), <QueueForm prefill={prefill} onDone={() => setVersion((v) => v + 1)} />);
   }, [openModal, setDrawer, t]);
+  const openAdd = useCallback(() => openRequest(), [openRequest]);
+  const openCalculator = useCallback(() => {
+    setDrawer(null);
+    openModal(t('costCalculator'), <CostCalculatorForm onAddToQueue={openRequest} />);
+  }, [openModal, openRequest, setDrawer, t]);
 
   const PageComponent = PAGES[page] || Home;
 
   return (
     <div className="app-shell">
-      <Sidebar onAdd={openAdd} />
+      <Sidebar onAdd={openAdd} onCalculate={openCalculator} />
       <main className="main">
         <Topbar />
         <div className="page-content" key={`${page}-${version}`}>
@@ -63,7 +69,7 @@ export default function Shell() {
         </div>
       </main>
       <BottomNav onAdd={openAdd} />
-      <MoreSheet />
+      <MoreSheet onCalculate={openCalculator} />
       <NotificationDrawer />
       <ProfileDrawer />
       <Modal />

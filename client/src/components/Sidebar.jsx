@@ -5,7 +5,7 @@ import { ADMIN_ITEM, NAV_ITEMS } from '../nav.js';
 
 
 // Desktop / tablet-landscape navigation rail. Hidden on phones (bottom nav takes over).
-export default function Sidebar({ onAdd }) {
+export default function Sidebar({ onAdd, onCalculate }) {
   const { t, me, page, navigate, language, setLanguage, theme, setTheme } = useApp();
   const items = me?.is_admin ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS;
 
@@ -16,6 +16,9 @@ export default function Sidebar({ onAdd }) {
       </button>
       <button className="btn primary wide sidebar-cta" type="button" onClick={onAdd}>
         <Icon name="plus" /> {t('addRequest')}
+      </button>
+      <button className="btn secondary wide sidebar-cta" type="button" onClick={onCalculate}>
+        <Icon name="calculator" /> {t('costCalculator')}
       </button>
       <nav className="nav-list" aria-label="Main navigation">
         {items.map((item) => (

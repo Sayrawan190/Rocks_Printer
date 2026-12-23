@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import Icon from './Icon.jsx';
+import { lockScroll, unlockScroll } from '../scrollLock.js';
 
 // Bottom sheet on phones, side panel (drawer) or centered dialog (modal) on larger screens.
 export default function Sheet({ open, onClose, eyebrow, title, children, variant = 'drawer', headExtra = null }) {
   useEffect(() => {
     if (!open) return undefined;
-    document.body.classList.add('scroll-lock');
-    return () => document.body.classList.remove('scroll-lock');
+    lockScroll();
+    return unlockScroll;
   }, [open]);
 
   return (

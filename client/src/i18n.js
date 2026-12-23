@@ -48,7 +48,6 @@ export const extraWords = {
     pushOnDevice: 'Notifications on this device', pushOnHint: 'You will get alerts for your prints.', pushOffHint: 'Off. Turn on to get alerts on this device.',
     pushNeedsInstall: 'Add ROCKS to your Home Screen first.', pushUnsupported: 'This browser does not support notifications.',
     pushDenied: 'Notifications are blocked. Allow them in Settings → Notifications → ROCKS.', pushEnabledToast: 'Notifications are on for this device',
-    pushTest: 'Send a test notification', pushTestSent: 'Test sent. Check your notifications.', pushNoDevice: 'No device is registered for notifications yet.',
     installTitle: 'Install ROCKS on your phone', installText: 'Add it to your Home Screen to use it like an app and get print notifications.',
     installHow: 'How to install', installApp: 'Install app', installIntro: 'Open this page in Safari, then:',
     installStep1: 'Tap the Share button in the Safari toolbar.', installStep2: 'Scroll and choose "Add to Home Screen", then tap Add.',
@@ -65,7 +64,9 @@ export const extraWords = {
     spoolNewHint: 'The spool is added to the inventory, priced at this payment, and owned by everyone who shared it.',
     upcomingInstallments: 'Upcoming installments', installmentOf: 'Installment', iTransferred: 'I transferred', confirmReceived: 'Received',
     undo: 'Undo', awaitingConfirm: 'Awaiting confirmation', paidLabel: 'Received', overdue: 'Late', dueToday: 'Due today',
-    paidDirect: 'Paid the store', remainingOwed: 'Still owed'
+    paidDirect: 'Paid the store', remainingOwed: 'Still owed',
+    costCalculator: 'Cost calculator', costCalculatorHint: 'Estimate what a print will cost before adding it to the queue.',
+    costEstimateEmpty: 'Pick a filament and enter the grams and duration to see the cost.', addToQueue: 'Add to queue'
   },
   ar: {
     printCostDetails: 'تفاصيل تكلفة الطباعة', costInformationMissing: 'بيانات التكلفة ناقصة',
@@ -85,7 +86,6 @@ export const extraWords = {
     pushOnDevice: 'الإشعارات على هذا الجهاز', pushOnHint: 'ستصلك تنبيهات طباعاتك.', pushOffHint: 'متوقفة. فعّلها لتصلك التنبيهات على هذا الجهاز.',
     pushNeedsInstall: 'أضف روكس إلى الشاشة الرئيسية أولاً.', pushUnsupported: 'هذا المتصفح لا يدعم الإشعارات.',
     pushDenied: 'الإشعارات محظورة. اسمح بها من الإعدادات ← الإشعارات ← ROCKS.', pushEnabledToast: 'تم تفعيل الإشعارات على هذا الجهاز',
-    pushTest: 'إرسال إشعار تجريبي', pushTestSent: 'تم الإرسال. تحقق من إشعاراتك.', pushNoDevice: 'لا يوجد جهاز مسجل للإشعارات بعد.',
     installTitle: 'ثبّت روكس على جوالك', installText: 'أضفه إلى الشاشة الرئيسية لتستخدمه كتطبيق وتصلك إشعارات الطباعة.',
     installHow: 'طريقة التثبيت', installApp: 'تثبيت التطبيق', installIntro: 'افتح هذه الصفحة في سفاري، ثم:',
     installStep1: 'اضغط زر المشاركة في شريط سفاري.', installStep2: 'اختر «إضافة إلى الشاشة الرئيسية» ثم اضغط إضافة.',
@@ -97,29 +97,32 @@ export const extraWords = {
     paymentMode: 'طريقة الدفع', oneTime: 'دفعة واحدة', installments: 'تقسيط',
     payerLabel: 'مين دفع للمتجر (تابي، بطاقة…)', installmentCount: 'عدد الأقساط', installmentInterval: 'كل',
     monthly: 'شهر', weekly: 'أسبوع', firstDueDate: 'تاريخ أول قسط', lastOne: 'الأخير',
-    installmentsHint: 'كل شخص غير الدافع يوصله تذكير يحوّل حصته: قبل الموعد بـ٣ أيام، ويوم الموعد، وكل يومين إذا تأخر.',
+    installmentsHint: 'كل شخص غير الدافع يوصله تذكير يحوّل حصته: قبل الموعد بـ3 أيام، ويوم الموعد، وكل يومين إذا تأخر.',
     linkSpool: 'بكرة الفيلمنت', spoolNone: 'بدون ربط ببكرة', spoolExisting: 'بكرة موجودة', spoolNew: 'بكرة جديدة',
     spoolNewHint: 'تنضاف البكرة للمخزون بسعر هذي الدفعة، وملاكها هم اللي دفعوا فيها.',
     upcomingInstallments: 'الأقساط القادمة', installmentOf: 'القسط', iTransferred: 'حوّلت', confirmReceived: 'استلمت',
     undo: 'تراجع', awaitingConfirm: 'بانتظار تأكيد الاستلام', paidLabel: 'تم الاستلام', overdue: 'متأخر', dueToday: 'اليوم',
-    paidDirect: 'دفع للمتجر', remainingOwed: 'المتبقي عليه'
+    paidDirect: 'دفع للمتجر', remainingOwed: 'المتبقي عليه',
+    costCalculator: 'حاسبة التكلفة', costCalculatorHint: 'احسب كم بتكلف الطباعة قبل ما تضيفها للطابور.',
+    costEstimateEmpty: 'اختر الفيلمنت واكتب الجرامات والمدة عشان تطلع لك التكلفة.', addToQueue: 'أضفها للطابور'
   }
 };
 
 export function fmtDate(value, language, includeTime = false) {
   if (!value) return '—';
   return new Intl.DateTimeFormat(
-    // ar-SA defaults to the Hijri calendar; dates are always shown in Gregorian.
-    language === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB',
+    // ar-SA defaults to the Hijri calendar and Arabic-Indic digits; dates are always Gregorian with Latin digits.
+    language === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB',
     includeTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }
   ).format(new Date(value));
 }
 
+// Numbers are always shown in Latin digits, even when the interface is Arabic.
+// `language` is kept so existing callers don't need to change.
 export function fmtNum(value, language, digits = 0) {
-  return new Intl.NumberFormat(language === 'ar' ? 'ar-SA' : 'en-US', { maximumFractionDigits: digits }).format(Number(value || 0));
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(Number(value || 0));
 }
 
-// Financial values stay in Latin digits even when the interface is Arabic.
 export function fmtMoney(value, digits = 2) {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(Number(value || 0));
 }
