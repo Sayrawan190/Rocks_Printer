@@ -1,6 +1,6 @@
 # Print Hub
 
-A responsive shared 3D-printer management system for Abdullah, Basil, Saleh, and Rocks.
+A responsive shared 3D-printer management system for Abdullah, Basil, and Saleh, plus Rocks, their team.
 
 ## Included
 
@@ -12,6 +12,7 @@ A responsive shared 3D-printer management system for Abdullah, Basil, Saleh, and
 - Maintenance records with multi-user payment validation
 - Persistent in-app notifications with read/unread state
 - Model links or private STL/3MF uploads for queue requests; uploaded files are available to the Admin only
+- Optional read-only guest view, off by default; the Admin turns it on and chooses what guests see
 - Dark/light mode, responsive desktop and mobile layouts
 - JSON export/import and Admin reset controls
 
@@ -63,7 +64,8 @@ A responsive shared 3D-printer management system for Abdullah, Basil, Saleh, and
 | Abdullah | `1234` | Admin |
 | Basil | `1234` | Member |
 | Saleh | `1234` | Member |
-| Rocks | `1234` | Member |
+
+Rocks is the team, not an account: prints and filament can be under its name, but nobody signs in as it. The Admin adds prints for anyone; members add their own or Rocks prints.
 
 Change each password from Account Settings after the first login.
 

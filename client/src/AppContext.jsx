@@ -18,6 +18,8 @@ export function AppProvider({ children }) {
   const [language, setLanguageState] = useState(localStorage.getItem('printHubLanguage') || 'en');
   const [theme, setTheme] = useState(localStorage.getItem('printHubTheme') || 'dark');
   const [page, setPageState] = useState(localStorage.getItem('printHubPage') || 'home');
+  // Looking around without an account; remembered so a refresh doesn't go back to the login screen.
+  const [guest, setGuestState] = useState(localStorage.getItem('printHubGuest') === '1');
   const [toasts, setToasts] = useState([]);
   const [modal, setModal] = useState(null);
   const [drawer, setDrawer] = useState(null);
@@ -68,6 +70,11 @@ export function AppProvider({ children }) {
   const closeModal = useCallback(() => setModal(null), []);
 
   const showLogin = useCallback(() => setMe(null), []);
+  const setGuest = useCallback((on) => {
+    if (on) localStorage.setItem('printHubGuest', '1');
+    else localStorage.removeItem('printHubGuest');
+    setGuestState(on);
+  }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => showLogin());
@@ -126,9 +133,13 @@ export function AppProvider({ children }) {
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, [me, loadNotifications]);
 
+  // ROCKS is the team: it can own prints and spools, but only the members sign in, pay or become Admin.
+  const team = useMemo(() => users.find((u) => u.is_team) || null, [users]);
+  const members = useMemo(() => users.filter((u) => !u.is_team), [users]);
+
   const value = useMemo(() => ({
-    booted, me, setMe, showLogin,
-    users, loadUsers,
+    booted, me, setMe, showLogin, guest, setGuest,
+    users, members, team, loadUsers,
     filaments, loadFilaments,
     notifications, loadNotifications,
     language, setLanguage,
@@ -137,7 +148,7 @@ export function AppProvider({ children }) {
     t, toast, toasts,
     modal, openModal, closeModal,
     drawer, setDrawer
-  }), [booted, me, showLogin, users, loadUsers, filaments, loadFilaments, notifications, loadNotifications, language, setLanguage, theme, page, navigate, t, toast, toasts, modal, openModal, closeModal, drawer]);
+  }), [booted, me, showLogin, guest, setGuest, users, members, team, loadUsers, filaments, loadFilaments, notifications, loadNotifications, language, setLanguage, theme, page, navigate, t, toast, toasts, modal, openModal, closeModal, drawer]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

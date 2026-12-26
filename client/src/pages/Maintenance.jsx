@@ -47,7 +47,7 @@ function InstallmentRow({ inst, record, today, showTitle, onAction }) {
 }
 
 export default function Maintenance() {
-  const { t, me, users, language, toast, openModal, loadNotifications } = useApp();
+  const { t, me, users, members, language, toast, openModal, loadNotifications } = useApp();
   const [items, setItems] = useState(null);
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
@@ -159,7 +159,7 @@ export default function Maintenance() {
         <StatCard label={t('filament')} value={`${fmtMoney(sumOf('Filament'), 2)} ${t('sar')}`} icon="spool" />
         <StatCard label={t('repairs')} value={repairs} icon="wrench" />
         <StatCard label={t('upgrades')} value={`${fmtMoney(sumOf('Upgrade'), 2)} ${t('sar')}`} icon="up" />
-        {users.map((u) => (
+        {users.filter((u) => !u.is_team || paid(u.display_name) > 0).map((u) => (
           <StatCard
             key={u.id}
             label={`${t('totalPaid')} · ${u.display_name}`}
@@ -174,7 +174,7 @@ export default function Maintenance() {
         <SearchBox value={search} onChange={setSearch} />
         <div className="filter-row">
           <FilterSelect value={type} onChange={setType} list={PAYMENT_TYPES} allLabel={t('allTypes')} labelFor={(v) => t(v.toLowerCase())} />
-          <FilterSelect value={user} onChange={setUser} list={users.map((u) => u.display_name)} allLabel={t('responsible')} />
+          <FilterSelect value={user} onChange={setUser} list={members.map((u) => u.display_name)} allLabel={t('responsible')} />
           <FilterDate value={date} onChange={setDate} />
         </div>
       </div>

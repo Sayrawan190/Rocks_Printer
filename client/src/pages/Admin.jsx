@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { Avatar, Badge, PageHead } from '../components/Shared.jsx';
 import Icon from '../components/Icon.jsx';
+import GuestAccessPanel from '../components/GuestAccessPanel.jsx';
 import TransferForm from '../forms/TransferForm.jsx';
 import ResetPasswordForm from '../forms/ResetPasswordForm.jsx';
 import PrinterCostSettingsForm from '../forms/PrinterCostSettingsForm.jsx';
@@ -68,6 +69,7 @@ export default function Admin() {
             </div>
           </div>
         </section>
+        <GuestAccessPanel />
         <section className="panel">
           <div className="section-title"><h3>{t('transferAdmin')}</h3></div>
           <p className="muted">{t('transferWarning')}</p>

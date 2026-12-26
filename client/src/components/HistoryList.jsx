@@ -7,7 +7,8 @@ import HistoryDeleteForm from '../forms/HistoryDeleteForm.jsx';
 import HistoryRequeueForm from '../forms/HistoryRequeueForm.jsx';
 import CostCell from './CostCell.jsx';
 
-export default function HistoryList({ items, compact = false, onDone }) {
+// `guest` leaves out the cost, and the owner when the Admin hides names.
+export default function HistoryList({ items, compact = false, guest = false, onDone }) {
   const { t, language, me, openModal } = useApp();
   if (!items.length) return <Empty icon="history" title={t('noHistory')} />;
   const canManage = !compact && onDone;
@@ -30,15 +31,15 @@ export default function HistoryList({ items, compact = false, onDone }) {
                   <Badge value={i.result} />
                 </div>
                 <div className="lc-meta">
-                  <span><Avatar name={i.owner_name} size="xs" />{i.owner_name}</span>
+                  {i.owner_name && <span><Avatar name={i.owner_name} size="xs" isTeam={i.owner_is_team} />{i.owner_name}</span>}
                   <span><FilamentSwatch hex={i.filament_color_hex} />{i.filament_name || '—'}{i.filament_color ? ` · ${i.filament_color}` : ''}</span>
                 </div>
               </div>
             </div>
-            <div className="lc-facts">
+            <div className={`lc-facts${guest ? ' two' : ''}`}>
               <div><small>{t('gramsUsed')}</small><b>{fmtNum(i.grams, language, 1)}g</b></div>
               <div><small>{t('duration')}</small><b>{fmtNum(i.duration_minutes, language)} {t('minutes')}</b></div>
-              <div><small>{t('cost')}</small><CostCell record={i} /></div>
+              {!guest && <div><small>{t('cost')}</small><CostCell record={i} /></div>}
             </div>
             {!compact && (i.model_link || i.model_file_name) && (
               <div className="lc-extra">

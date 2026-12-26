@@ -15,7 +15,7 @@ const DESIGN_SITES = [
 ];
 
 export default function Favorites() {
-  const { t, me, users, language, toast, openModal } = useApp();
+  const { t, me, users, team, language, toast, openModal } = useApp();
   const [items, setItems] = useState(null);
   const [search, setSearch] = useState('');
   const [owner, setOwner] = useState('');
@@ -104,7 +104,7 @@ export default function Favorites() {
                 <div className="row-actions">
                   {(i.owner_id === me.id || me.is_admin) && <IconButton icon="edit" label={t('edit')} onClick={() => openEdit(i)} />}
                   {(i.owner_id === me.id || me.is_admin) && <IconButton icon="trash" tone="danger" label={t('delete')} onClick={() => handleDelete(i.id)} />}
-                  {i.owner_id === me.id && (
+                  {(i.owner_id === me.id || i.owner_id === team?.id) && (
                     <button className="btn primary small" type="button" onClick={() => openMoveToQueue(i)}>
                       <Icon name="queue" size={14} />{t('moveToQueue')}
                     </button>

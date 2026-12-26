@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   language VARCHAR(2) NOT NULL DEFAULT 'en' CHECK (language IN ('en','ar')),
   last_login_at TIMESTAMPTZ,
+  -- The ROCKS team: owns prints and spools, but cannot sign in or pay.
+  is_team BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

@@ -26,7 +26,10 @@ VALUES
   ('Abdullah', 'Abdullah', crypt('1234', gen_salt('bf')), 'en'),
   ('Basil', 'Basil', crypt('1234', gen_salt('bf')), 'en'),
   ('Saleh', 'Saleh', crypt('1234', gen_salt('bf')), 'en'),
-  ('Rocks', 'Rocks', crypt('1234', gen_salt('bf')), 'en');
+  ('Rocks', 'Rocks', crypt(gen_random_uuid()::text, gen_salt('bf')), 'en');
+
+-- ROCKS is the team, not a person: it owns prints and spools but cannot sign in.
+UPDATE users SET is_team = TRUE WHERE username = 'Rocks';
 
 INSERT INTO admin_permissions (singleton, user_id)
 SELECT TRUE, id FROM users WHERE username = 'Abdullah';

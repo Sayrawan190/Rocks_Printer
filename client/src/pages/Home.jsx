@@ -58,7 +58,8 @@ function ProgressRing({ current }) {
   );
 }
 
-function CurrentCard({ current, onChanged }) {
+// `readOnly` is the guest view: no controls, and the owner only if the Admin shows names.
+export function CurrentCard({ current, onChanged, readOnly = false }) {
   const { t, me, language, toast, openModal, navigate } = useApp();
 
   async function pauseResume(action) {
@@ -81,10 +82,14 @@ function CurrentCard({ current, onChanged }) {
         <div className="idle-mark"><LogoMark size={64} /></div>
         <p className="eyebrow">{t('printerStatus')}</p>
         <h2>{t('printerReady')}</h2>
-        <p className="muted">{t('queueHint')}</p>
-        <button className="btn primary" type="button" onClick={() => navigate('queue')}>
-          <Icon name="queue" /> {t('goToQueue')}
-        </button>
+        {!readOnly && (
+          <>
+            <p className="muted">{t('queueHint')}</p>
+            <button className="btn primary" type="button" onClick={() => navigate('queue')}>
+              <Icon name="queue" /> {t('goToQueue')}
+            </button>
+          </>
+        )}
       </section>
     );
   }
@@ -97,7 +102,7 @@ function CurrentCard({ current, onChanged }) {
         <div>
           <p className="eyebrow live"><span className="live-dot" />{t('nowPrinting')}</p>
           <h2>{current.product_name}</h2>
-          <p className="hero-owner"><Avatar name={current.owner_name} size="xs" />{current.owner_name}</p>
+          {current.owner_name && <p className="hero-owner"><Avatar name={current.owner_name} size="xs" isTeam={current.owner_is_team} />{current.owner_name}</p>}
         </div>
         <Badge value={current.status} />
       </div>
@@ -112,7 +117,7 @@ function CurrentCard({ current, onChanged }) {
         <div className="span-2"><small>{t('estimatedFinish')}</small><b>{fmtDate(current.ends_at, language, true)}</b></div>
       </div>
 
-      {me?.is_admin && (
+      {!readOnly && me?.is_admin && (
         <div className="hero-actions">
           {current.status === 'Paused'
             ? <button className="btn success" type="button" onClick={() => pauseResume('resume')}><Icon name="play" size={16} />{t('resume')}</button>

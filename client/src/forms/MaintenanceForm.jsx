@@ -17,11 +17,13 @@ function splitShare(amount, count) {
 }
 
 export default function MaintenanceForm({ record = null, onDone }) {
-  const { t, me, users, closeModal, toast, navigate, loadNotifications, loadFilaments } = useApp();
+  const { t, me, users, members, team, closeModal, toast, navigate, loadNotifications, loadFilaments } = useApp();
+  // ROCKS doesn't pay; it only shows on an old record that already has a ROCKS share, so it can be moved.
+  const payers = record && team && (record.payer_id === team.id || record.payments.some((p) => p.user_id === team.id)) ? users : members;
   const [type, setType] = useState(record?.type || 'Filament');
   const [mode, setMode] = useState(record?.payment_mode || 'OneTime');
   const [filamentMode, setFilamentMode] = useState(record?.filament_id ? 'existing' : '');
-  const [shares, setShares] = useState(() => Object.fromEntries(users.map((u) => [
+  const [shares, setShares] = useState(() => Object.fromEntries(payers.map((u) => [
     u.id, record?.payments.find((p) => p.user_id === u.id)?.amount ?? 0
   ])));
   const [payerId, setPayerId] = useState(record?.payer_id ?? me.id);
@@ -30,12 +32,12 @@ export default function MaintenanceForm({ record = null, onDone }) {
 
   const installments = mode === 'Installments';
   const validCount = Number.isInteger(Number(count)) && Number(count) >= 2;
-  const owing = users.filter((u) => u.id !== Number(payerId) && Number(shares[u.id]) > 0);
+  const owing = payers.filter((u) => u.id !== Number(payerId) && Number(shares[u.id]) > 0);
 
   async function handleSubmit(event) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.target).entries());
-    data.payments = users
+    data.payments = payers
       .map((u) => ({ userId: u.id, amount: Number(shares[u.id] || 0) }))
       .filter((p) => p.amount > 0);
     const id = record?.id;
@@ -82,6 +84,12 @@ export default function MaintenanceForm({ record = null, onDone }) {
               <Field label={t('color')} name="spoolColor" required />
               <Field label={t('colorHex')} name="spoolColorHex" type="color" defaultValue="#64748b" />
               <Field label={t('totalWeight')} name="spoolGrams" type="number" defaultValue={1000} required min="0.1" step="0.1" />
+              {team && (
+                <SelectField label={t('spoolOwner')} name="spoolOwner" defaultValue="payers" full>
+                  <option value="payers">{t('spoolOwnerPayers')}</option>
+                  <option value="team">{t('spoolOwnerTeam')}</option>
+                </SelectField>
+              )}
               <small className="muted full">{t('spoolNewHint')}</small>
             </div>
           )}
@@ -90,7 +98,7 @@ export default function MaintenanceForm({ record = null, onDone }) {
 
       <div className="full">
         <span className="muted">{t('shares')}</span>
-        {users.map((u) => (
+        {payers.map((u) => (
           <div key={u.id} className="payment-grid">
             <span>{u.display_name}</span>
             <input type="number" min="0" step="0.01" value={shares[u.id]} onChange={(e) => setShares({ ...shares, [u.id]: e.target.value })} />
@@ -111,7 +119,7 @@ export default function MaintenanceForm({ record = null, onDone }) {
         {installments && (
           <div className="form-grid nested">
             <SelectField label={t('payerLabel')} name="payerId" value={payerId} onChange={(e) => setPayerId(Number(e.target.value))} full>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.display_name}</option>)}
+              {payers.map((u) => <option key={u.id} value={u.id}>{u.display_name}</option>)}
             </SelectField>
             <Field label={t('installmentCount')} name="installmentCount" type="number" value={count} onChange={(e) => setCount(e.target.value)} required min="2" max="36" step="1" />
             <SelectField label={t('installmentInterval')} name="installmentInterval" defaultValue={record?.installment_interval || 'Monthly'}>

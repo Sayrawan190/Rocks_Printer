@@ -53,6 +53,7 @@ export default function FilamentForm({ filament = null, onDone }) {
             </label>
           ))}
         </div>
+        <small className="muted">{t('teamSpoolHint')}</small>
       </label>
       <TextAreaField label={t('notes')} name="notes" defaultValue={filament?.notes} />
       <FormButtons onClose={closeModal} />

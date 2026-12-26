@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 import { StackedLogo } from './Brand.jsx';
 
 export default function Login() {
-  const { t, language, setLanguage, setMe } = useApp();
+  const { t, language, setLanguage, setMe, setGuest } = useApp();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [guestAllowed, setGuestAllowed] = useState(false);
+
+  useEffect(() => {
+    api('/api/guest').then((r) => setGuestAllowed(r.enabled)).catch(() => {});
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -57,7 +62,6 @@ export default function Login() {
               <option value="Abdullah">Abdullah</option>
               <option value="Basil">Basil</option>
               <option value="Saleh">Saleh</option>
-              <option value="Rocks">Rocks</option>
             </select>
           </label>
           <label>
@@ -68,6 +72,7 @@ export default function Login() {
             <input name="rememberMe" type="checkbox" /> <span>{t('rememberMe')}</span>
           </label>
           <button className="btn primary wide lg" type="submit" disabled={submitting}>{t('login')}</button>
+          {guestAllowed && <button className="btn secondary wide" type="button" onClick={() => setGuest(true)}>{t('guestEnter')}</button>}
           {error && <p className="form-error" role="alert">{error}</p>}
         </form>
       </section>

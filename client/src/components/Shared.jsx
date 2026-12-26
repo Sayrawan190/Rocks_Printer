@@ -35,7 +35,14 @@ export function FilamentSwatch({ hex, size = 14 }) {
   return <span className="filament-swatch" style={{ '--swatch': hex, width: size, height: size }} aria-hidden="true" />;
 }
 
-export function Avatar({ name = '', size = 'md' }) {
+const TEAM_LOGO_SIZE = { xs: 16, sm: 17, md: 21, lg: 32, xl: 42 };
+
+// `isTeam` is for guests, who don't load the user list.
+export function Avatar({ name = '', size = 'md', isTeam = false }) {
+  const { team } = useApp();
+  if (isTeam || (team && name === team.display_name)) {
+    return <span className={`avatar team ${size}`} aria-hidden="true"><LogoMark size={TEAM_LOGO_SIZE[size]} title="" /></span>;
+  }
   return <span className={`avatar ${size}`} aria-hidden="true">{String(name || '?')[0]?.toUpperCase()}</span>;
 }
 

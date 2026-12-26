@@ -22,8 +22,8 @@ export default function FavoriteQueueForm({ item, onDone }) {
 
   return (
     <form className="form-grid" onSubmit={handleSubmit}>
-      <SelectField label={t('filament')} name="filamentId" defaultValue={item.preferred_filament_id ?? ''} full>
-        <FilamentOptions ownOnly />
+      <SelectField label={t('filament')} name="filamentId" defaultValue={item.preferred_filament_id ?? ''} full required>
+        <FilamentOptions ownOnly ownerId={item.owner_id} />
       </SelectField>
       <Field label={t('estimatedGrams')} name="estimatedGrams" type="number" defaultValue={item.estimated_grams} required min="0.1" step="0.1" />
       <Field label={t('durationMinutes')} name="estimatedDurationMinutes" type="number" defaultValue={60} required min="1" />

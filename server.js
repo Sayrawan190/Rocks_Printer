@@ -55,6 +55,9 @@ const NOT_NOW_PRIORITY_MIGRATION = '2026-12-13-queue-priority-not-now';
 // 'NotNow' keeps a request in the queue without making it the next print.
 const QUEUE_PRIORITIES = ['Low','Normal','High','NotNow'];
 const PAYMENTS_MIGRATION = '2026-12-13-payments-and-installments';
+const TEAM_ACCOUNT_MIGRATION = '2026-12-26-rocks-team-account';
+// ROCKS is the team, not a person: it owns prints and spools, but nobody signs in as it or pays as it.
+const TEAM_USERNAME = 'Rocks';
 // The "maintenance" records now hold any shared payment; the old types stay valid for existing rows.
 const PAYMENT_TYPES = ['Filament','Maintenance','Repair','Purchased Part','Upgrade','Cleaning','Calibration','Consumable Purchase','Other'];
 const INSTALLMENT_INTERVALS = ['Monthly','Weekly'];
@@ -151,6 +154,14 @@ const upload = multer({
     callback(null, true);
   }
 });
+
+// Marks the ROCKS row as the team, and makes sure the Admin is a person who can sign in.
+async function markTeamAccount(client) {
+  await client.query('UPDATE users SET is_team=(LOWER(username)=LOWER($1))', [TEAM_USERNAME]);
+  await client.query(`UPDATE admin_permissions
+    SET user_id=(SELECT id FROM users WHERE NOT is_team ORDER BY (username='Abdullah') DESC, id LIMIT 1), updated_at=NOW()
+    WHERE user_id IN (SELECT id FROM users WHERE is_team)`);
+}
 
 async function runMigrations() {
   await db.query(`CREATE TABLE IF NOT EXISTS app_migrations (
@@ -257,6 +268,17 @@ async function runMigrations() {
       await client.query('CREATE INDEX IF NOT EXISTS idx_installments_unpaid_due ON payment_installments(due_date) WHERE paid_at IS NULL');
       await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [PAYMENTS_MIGRATION]);
     }
+    const teamMigration = await client.query('SELECT 1 FROM app_migrations WHERE name=$1', [TEAM_ACCOUNT_MIGRATION]);
+    if (!teamMigration.rowCount) {
+      await client.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_team BOOLEAN NOT NULL DEFAULT FALSE');
+      await markTeamAccount(client);
+      // Sign out any device still using the ROCKS login. The session table only exists after the first start.
+      const sessions = await client.query("SELECT to_regclass('session') IS NOT NULL AS found");
+      if (sessions.rows[0].found) {
+        await client.query("DELETE FROM session WHERE sess->>'userId' IN (SELECT id::text FROM users WHERE is_team)");
+      }
+      await client.query('INSERT INTO app_migrations (name) VALUES ($1)', [TEAM_ACCOUNT_MIGRATION]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -299,6 +321,42 @@ function auth(req, res, next) {
   next();
 }
 
+// Guest access: the Admin decides whether visitors can look without an account, and what they see.
+// Guests get no session, so every other route keeps answering 401 to them.
+const GUEST_HISTORY_LIMITS = [5, 10, 20];
+function normalizeGuestAccess(value) {
+  return {
+    enabled: value?.enabled === true,
+    current: value?.current !== false,
+    inventory: value?.inventory !== false,
+    history: value?.history !== false,
+    owners: value?.owners !== false,
+    historyLimit: GUEST_HISTORY_LIMITS.includes(Number(value?.historyLimit)) ? Number(value.historyLimit) : GUEST_HISTORY_LIMITS[0]
+  };
+}
+
+async function readGuestAccess() {
+  const { rows } = await db.query("SELECT value FROM app_settings WHERE key='guest_access'");
+  return normalizeGuestAccess(rows[0]?.value);
+}
+
+// Members open any picture; guests only the ones shown on their page.
+const imageAccess = asyncRoute(async (req, res, next) => {
+  if (req.session.userId) return next();
+  const access = await readGuestAccess();
+  if (access.enabled) {
+    const { rowCount } = await db.query(`SELECT 1 WHERE
+      ($2 AND EXISTS (SELECT 1 FROM current_print WHERE image_url=$1))
+      OR ($3 AND EXISTS (SELECT 1 FROM (SELECT image_url FROM print_history ORDER BY finished_at DESC, id DESC LIMIT $4) h WHERE h.image_url=$1))`,
+    [`/uploads/images/${req.params.name}`, access.current, access.history, access.historyLimit]);
+    if (rowCount) {
+      req.isGuest = true;
+      return next();
+    }
+  }
+  return res.status(401).json({ error: 'Authentication required' });
+});
+
 // Pictures attached to requests, favorites and receipts. Stored beside the model files, in their own folder,
 // and referenced from the existing *_image_url columns as /uploads/images/<name>.
 const IMAGE_DIR = path.join(UPLOAD_DIR, 'images');
@@ -329,9 +387,13 @@ app.post('/api/images', auth, imageUpload.single('image'), asyncRoute(async (req
   res.status(201).json({ url: `/uploads/images/${name}` });
 }));
 
-app.get('/uploads/images/:name', auth, (req, res) => {
+app.get('/uploads/images/:name', imageAccess, (req, res) => {
   if (!/^[0-9a-f-]{36}\.(jpg|png|gif|webp)$/.test(req.params.name)) return res.status(404).end();
-  res.sendFile(path.join(IMAGE_DIR, req.params.name), { maxAge: '30d', immutable: true }, (error) => {
+  // A guest's copy must not stay in a shared cache after the Admin turns guest access off.
+  const caching = req.isGuest
+    ? { cacheControl: false, headers: { 'Cache-Control': 'private, max-age=600' } }
+    : { maxAge: '30d', immutable: true };
+  res.sendFile(path.join(IMAGE_DIR, req.params.name), caching, (error) => {
     if (error && !res.headersSent) res.status(error.statusCode === 404 ? 404 : 500).end();
   });
 });
@@ -355,6 +417,22 @@ async function adminOnly(req, res, next) {
 function validNumber(value, min = 0) {
   const number = Number(value);
   return Number.isFinite(number) && number >= min ? number : null;
+}
+
+// A spool can only be used for prints of one of its owners, so ROCKS filament never goes into a personal print.
+function ownsSpool(spool, ownerId) {
+  return spool.owners.map(Number).includes(Number(ownerId));
+}
+const SPOOL_OWNER_ERROR = 'This filament is not shared with the selected owner';
+
+async function getTeamId() {
+  return (await db.query('SELECT id FROM users WHERE is_team LIMIT 1')).rows[0]?.id ?? null;
+}
+
+// Members manage their own waiting requests and the team's; the Admin manages all.
+async function canManageRequest(user, item) {
+  if (user.is_admin) return true;
+  return item.status === 'Pending' && (item.owner_id === user.id || item.owner_id === await getTeamId());
 }
 
 function listOwners(value) {
@@ -432,26 +510,30 @@ async function snapshotHistoryCost(executor, historyId) {
   return record?.cost;
 }
 
+// Everyone gets the ROCKS print notifications, so those say whose print it is.
+const printOf = (p) => (p.team ? 'The ROCKS print' : 'Your print');
+const teamAr = (p) => (p.team ? 'روكس ' : '');
+
 const notificationText = {
   queue_added: {
     en: (p) => ({ title: 'Queue request added', message: `A new print request '${p.productName}' was added to the queue.` }),
     ar: (p) => ({ title: 'طلب جديد في الطابور', message: `تمت إضافة طلب طباعة جديد '${p.productName}' إلى الطابور.` })
   },
   print_started: {
-    en: (p) => ({ title: 'Print started', message: `Your print '${p.productName}' has been started by ${p.actor}. Filament: ${p.filament}. Estimated duration: ${p.duration} minutes.` }),
-    ar: (p) => ({ title: 'بدأت الطباعة', message: `تم بدء طباعة '${p.productName}' بواسطة ${p.actor}. الفيلمنت: ${p.filament}. المدة المتوقعة: ${p.duration} دقيقة.` })
+    en: (p) => ({ title: 'Print started', message: `${printOf(p)} '${p.productName}' has been started by ${p.actor}. Filament: ${p.filament}. Estimated duration: ${p.duration} minutes.` }),
+    ar: (p) => ({ title: 'بدأت الطباعة', message: `تم بدء طباعة ${teamAr(p)}'${p.productName}' بواسطة ${p.actor}. الفيلمنت: ${p.filament}. المدة المتوقعة: ${p.duration} دقيقة.` })
   },
   print_completed: {
-    en: (p) => ({ title: 'Print Completed', message: `Your print '${p.productName}' was marked Completed.` }),
-    ar: (p) => ({ title: 'اكتملت الطباعة', message: `تم تحديد طباعة '${p.productName}' كمكتملة.` })
+    en: (p) => ({ title: 'Print Completed', message: `${printOf(p)} '${p.productName}' was marked Completed.` }),
+    ar: (p) => ({ title: 'اكتملت الطباعة', message: `تم تحديد طباعة ${teamAr(p)}'${p.productName}' كمكتملة.` })
   },
   print_failed: {
-    en: (p) => ({ title: 'Print Failed', message: `Your print '${p.productName}' was marked Failed.` }),
-    ar: (p) => ({ title: 'فشلت الطباعة', message: `تم تحديد طباعة '${p.productName}' كفاشلة.` })
+    en: (p) => ({ title: 'Print Failed', message: `${printOf(p)} '${p.productName}' was marked Failed.` }),
+    ar: (p) => ({ title: 'فشلت الطباعة', message: `تم تحديد طباعة ${teamAr(p)}'${p.productName}' كفاشلة.` })
   },
   print_canceled: {
-    en: (p) => ({ title: 'Print Canceled', message: `Your print '${p.productName}' was marked Canceled.` }),
-    ar: (p) => ({ title: 'أُلغيت الطباعة', message: `تم تحديد طباعة '${p.productName}' كملغاة.` })
+    en: (p) => ({ title: 'Print Canceled', message: `${printOf(p)} '${p.productName}' was marked Canceled.` }),
+    ar: (p) => ({ title: 'أُلغيت الطباعة', message: `تم تحديد طباعة ${teamAr(p)}'${p.productName}' كملغاة.` })
   },
   filament_empty: {
     en: (p) => ({ title: 'Filament empty', message: `${p.name} is empty.` }),
@@ -500,7 +582,11 @@ const notificationText = {
 async function addNotification(client, { userId = null, type, params = {}, entityId = null, createdBy = null }) {
   let lang = 'ar';
   if (userId) {
-    const { rows } = await client.query('SELECT language FROM users WHERE id=$1', [userId]);
+    const { rows } = await client.query('SELECT language, is_team FROM users WHERE id=$1', [userId]);
+    if (rows[0]?.is_team) {
+      await notifyAll(client, { type, params: { ...params, team: true }, entityId, createdBy });
+      return;
+    }
     lang = rows[0]?.language === 'en' ? 'en' : 'ar';
   }
   const build = notificationText[type]?.[lang] || notificationText[type]?.ar;
@@ -517,7 +603,7 @@ async function addNotification(client, { userId = null, type, params = {}, entit
 }
 
 async function notifyAll(client, payload) {
-  const { rows } = await client.query('SELECT id FROM users ORDER BY id');
+  const { rows } = await client.query('SELECT id FROM users WHERE NOT is_team ORDER BY id');
   for (const row of rows) await addNotification(client, { ...payload, userId: row.id });
 }
 
@@ -554,7 +640,7 @@ app.post('/api/login', asyncRoute(async (req, res) => {
   if (!username || !password) return res.status(400).json({ error: 'Username and password are required' });
   const { rows } = await db.query('SELECT * FROM users WHERE LOWER(username)=LOWER($1) OR LOWER(display_name)=LOWER($1)', [username]);
   const user = rows[0];
-  const success = Boolean(user && await bcrypt.compare(password, user.password_hash));
+  const success = Boolean(user && !user.is_team && await bcrypt.compare(password, user.password_hash));
   await db.query(`INSERT INTO login_history (user_id, username_attempted, success, ip_address)
                   VALUES ($1,$2,$3,$4)`, [user?.id || null, username, success, req.ip]);
   if (!success) return res.status(401).json({ error: 'Incorrect username or password' });
@@ -562,6 +648,48 @@ app.post('/api/login', asyncRoute(async (req, res) => {
   if (req.body.rememberMe) req.session.cookie.maxAge = 1000 * 60 * 60 * 24 * 30;
   await db.query('UPDATE users SET last_login_at=NOW() WHERE id=$1', [user.id]);
   res.json({ user: await currentUser(user.id) });
+}));
+
+app.get('/api/guest', asyncRoute(async (_req, res) => {
+  res.json({ enabled: (await readGuestAccess()).enabled });
+}));
+
+// Everything a guest can see. Columns are listed one by one so prices, links, files and notes never leak.
+app.get('/api/guest/overview', asyncRoute(async (_req, res) => {
+  const access = await readGuestAccess();
+  if (!access.enabled) return res.status(403).json({ error: 'Guest access is turned off' });
+  const owner = access.owners ? ', u.display_name AS owner_name, u.is_team AS owner_is_team' : '';
+  const [current, filaments, history] = await Promise.all([
+    access.current ? db.query(`SELECT cp.product_name, cp.status, cp.started_at, cp.ends_at, cp.paused_at, cp.duration_minutes,
+        cp.estimated_grams, cp.filament_name, cp.image_url, f.color_hex AS filament_color_hex${owner}
+      FROM current_print cp JOIN users u ON u.id=cp.owner_id LEFT JOIN filaments f ON f.id=cp.filament_id`) : null,
+    access.inventory ? db.query(`SELECT f.id, f.name, f.material, f.color, f.color_hex, f.total_grams, f.remaining_grams
+        ${access.owners ? `, COALESCE((SELECT jsonb_agg(jsonb_build_object('name',u.display_name,'is_team',u.is_team) ORDER BY u.id)
+          FROM users u WHERE f.owners @> to_jsonb(u.id)),'[]') AS owner_details` : ''}
+      FROM filaments f WHERE f.remaining_grams > 0 ORDER BY f.created_at DESC`) : null,
+    access.history ? db.query(`SELECT h.id, h.product_name, h.result, h.grams, h.duration_minutes, h.finished_at,
+        h.filament_name, h.filament_color, h.image_url, f.color_hex AS filament_color_hex${owner}
+      FROM print_history h JOIN users u ON u.id=h.owner_id LEFT JOIN filaments f ON f.id=h.filament_id
+      ORDER BY h.finished_at DESC, h.id DESC LIMIT $1`, [access.historyLimit]) : null
+  ]);
+  // A section the Admin turned off is absent, which is different from "nothing printing" (null).
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    ...(current && { current: current.rows[0] || null }),
+    ...(filaments && { filaments: filaments.rows }),
+    ...(history && { history: history.rows })
+  });
+}));
+
+app.get('/api/admin/guest-access', auth, adminOnly, asyncRoute(async (_req, res) => {
+  res.json(await readGuestAccess());
+}));
+
+app.put('/api/admin/guest-access', auth, adminOnly, asyncRoute(async (req, res) => {
+  const access = normalizeGuestAccess(req.body);
+  await db.query(`INSERT INTO app_settings(key,value) VALUES('guest_access',$1::jsonb)
+    ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`, [JSON.stringify(access)]);
+  res.json(access);
 }));
 
 app.post('/api/logout', auth, (req, res, next) => {
@@ -575,7 +703,7 @@ app.get('/api/me', auth, asyncRoute(async (req, res) => {
 }));
 
 app.get('/api/users', auth, asyncRoute(async (_req, res) => {
-  const { rows } = await db.query(`SELECT u.id,u.username,u.display_name,u.language,u.last_login_at,
+  const { rows } = await db.query(`SELECT u.id,u.username,u.display_name,u.language,u.last_login_at,u.is_team,
     (u.id=ap.user_id) AS is_admin FROM users u CROSS JOIN admin_permissions ap ORDER BY u.id`);
   res.json(rows);
 }));
@@ -647,11 +775,12 @@ app.post('/api/queue', auth, upload.single('modelFile'), asyncRoute(async (req, 
   try {
     const requester = await currentUser(req.session.userId);
     let ownerId = req.session.userId;
-    if (requester.is_admin && req.body.ownerId) {
-      const targetId = Number(req.body.ownerId);
-      const target = await db.query('SELECT id FROM users WHERE id=$1', [targetId]);
-      if (!target.rows[0]) return res.status(400).json({ error: 'Invalid owner' });
-      ownerId = targetId;
+    // The Admin adds prints for anyone; members add their own or the team's (ROCKS).
+    if (req.body.ownerId && Number(req.body.ownerId) !== ownerId) {
+      const target = (await db.query('SELECT id, is_team FROM users WHERE id=$1', [Number(req.body.ownerId)])).rows[0];
+      if (!target) return res.status(400).json({ error: 'Invalid owner' });
+      if (!requester.is_admin && !target.is_team) return res.status(403).json({ error: 'You can only add prints for yourself or ROCKS' });
+      ownerId = target.id;
     }
     const grams = validNumber(req.body.estimatedGrams, 0.01);
     const duration = validNumber(req.body.estimatedDurationMinutes, 1);
@@ -674,7 +803,7 @@ app.post('/api/queue', auth, upload.single('modelFile'), asyncRoute(async (req, 
     const filament = await db.query('SELECT * FROM filaments WHERE id=$1', [req.body.filamentId]);
     const spool = filament.rows[0];
     if (!spool) return res.status(404).json({ error: 'Filament not found' });
-    if (!spool.owners.map(Number).includes(ownerId)) return res.status(403).json({ error: 'This filament is not shared with the selected owner' });
+    if (!ownsSpool(spool, ownerId)) return res.status(403).json({ error: SPOOL_OWNER_ERROR });
     if (Number(spool.remaining_grams) < grams) return res.status(400).json({ error: 'Estimated grams exceed remaining filament' });
     if (uploadedFile && !await makeSpaceForUpload()) {
       return res.status(507).json({ error: 'Model storage is full. Remove completed requests or try again later.' });
@@ -702,12 +831,13 @@ app.put('/api/queue/:id', auth, asyncRoute(async (req, res) => {
   const item = rows[0];
   if (!item) return res.status(404).json({ error: 'Queue item not found' });
   const user = await currentUser(req.session.userId);
-  if (!user.is_admin && (item.owner_id !== user.id || item.status !== 'Pending')) return res.status(403).json({ error: 'You cannot edit this request' });
+  if (!await canManageRequest(user, item)) return res.status(403).json({ error: 'You cannot edit this request' });
   const grams = validNumber(req.body.estimatedGrams ?? item.estimated_grams, 0.01);
   const duration = validNumber(req.body.estimatedDurationMinutes ?? item.estimated_duration_minutes, 1);
   const filamentId = Number(req.body.filamentId ?? item.filament_id);
   const filament = await db.query('SELECT * FROM filaments WHERE id=$1', [filamentId]);
   if (!filament.rows[0] || Number(filament.rows[0].remaining_grams) < grams) return res.status(400).json({ error: 'Invalid filament or insufficient grams' });
+  if (!ownsSpool(filament.rows[0], item.owner_id)) return res.status(403).json({ error: SPOOL_OWNER_ERROR });
   let modelLink = req.body.modelLink === undefined ? item.model_link : String(req.body.modelLink || '').trim();
   if (modelLink) {
     let parsedLink;
@@ -748,7 +878,7 @@ app.delete('/api/queue/:id', auth, asyncRoute(async (req, res) => {
   const item = (await db.query('SELECT * FROM queue_items WHERE id=$1', [req.params.id])).rows[0];
   if (!item) return res.status(404).json({ error: 'Queue item not found' });
   const user = await currentUser(req.session.userId);
-  if (!user.is_admin && (item.owner_id !== user.id || item.status !== 'Pending')) return res.status(403).json({ error: 'You cannot delete this request' });
+  if (!await canManageRequest(user, item)) return res.status(403).json({ error: 'You cannot delete this request' });
   if (item.status === 'Printing') return res.status(400).json({ error: 'Finish or cancel the active print first' });
   await db.query('DELETE FROM queue_items WHERE id=$1', [item.id]);
   try {
@@ -792,6 +922,7 @@ app.post('/api/queue/:id/start', auth, adminOnly, asyncRoute(async (req, res) =>
     const filamentId = Number(req.body.filamentId ?? item.filament_id);
     const filament = (await client.query('SELECT * FROM filaments WHERE id=$1 FOR UPDATE', [filamentId])).rows[0];
     if (!filament || Number(filament.remaining_grams) < grams) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Insufficient filament for this print' }); }
+    if (!ownsSpool(filament, item.owner_id)) { await client.query('ROLLBACK'); return res.status(403).json({ error: SPOOL_OWNER_ERROR }); }
     const startedAt = new Date();
     const endsAt = new Date(startedAt.getTime() + duration * 60000);
     const productName = req.body.productName?.trim() || item.product_name;
@@ -913,18 +1044,20 @@ app.put('/api/favorites/:id', auth, asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/favorites/:id/to-queue', auth, asyncRoute(async (req, res) => {
-  const favorite = (await db.query('SELECT * FROM favorites WHERE id=$1 AND owner_id=$2', [req.params.id,req.session.userId])).rows[0];
-  if (!favorite) return res.status(404).json({ error: 'Favorite not found' });
+  const favorite = (await db.query('SELECT * FROM favorites WHERE id=$1', [req.params.id])).rows[0];
+  // ROCKS favorites are queued for ROCKS by any member, since nobody signs in as ROCKS.
+  const ownerId = favorite?.owner_id;
+  if (!favorite || (ownerId !== req.session.userId && ownerId !== await getTeamId())) return res.status(404).json({ error: 'Favorite not found' });
   const filamentId = req.body.filamentId || favorite.preferred_filament_id;
   const grams = validNumber(req.body.estimatedGrams || favorite.estimated_grams, 0.01);
   const duration = validNumber(req.body.estimatedDurationMinutes, 1);
   const spool = (await db.query('SELECT * FROM filaments WHERE id=$1', [filamentId])).rows[0];
-  if (!spool || !grams || !duration || !spool.owners.map(Number).includes(req.session.userId) || Number(spool.remaining_grams) < grams) {
+  if (!spool || !grams || !duration || !ownsSpool(spool, ownerId) || Number(spool.remaining_grams) < grams) {
     return res.status(400).json({ error: 'Choose an available filament, grams, and duration' });
   }
   await db.query(`INSERT INTO queue_items(owner_id,product_name,filament_id,model_link,image_url,estimated_grams,estimated_duration_minutes,notes,position)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,(SELECT COALESCE(MAX(position),0)+1 FROM queue_items))`,
-    [req.session.userId,favorite.product_name,filamentId,favorite.model_link,favorite.image_url,grams,Math.round(duration),favorite.notes]);
+    [ownerId,favorite.product_name,filamentId,favorite.model_link,favorite.image_url,grams,Math.round(duration),favorite.notes]);
   res.status(201).json({ ok: true });
 }));
 
@@ -1127,7 +1260,7 @@ app.post('/api/history/:id/requeue', auth, adminOnly, asyncRoute(async (req, res
   if (!filamentId || !grams) return res.status(400).json({ error: 'Choose an available filament and grams' });
   const spool = (await db.query('SELECT * FROM filaments WHERE id=$1', [filamentId])).rows[0];
   if (!spool) return res.status(404).json({ error: 'Filament not found' });
-  if (!spool.owners.map(Number).includes(record.owner_id)) return res.status(403).json({ error: 'This filament is not shared with the owner' });
+  if (!ownsSpool(spool, record.owner_id)) return res.status(403).json({ error: 'This filament is not shared with the owner' });
   if (Number(spool.remaining_grams) < grams) return res.status(400).json({ error: 'Estimated grams exceed remaining filament' });
   const result = await db.query(`INSERT INTO queue_items
     (owner_id,product_name,filament_id,model_link,image_url,estimated_grams,estimated_duration_minutes,priority,notes,position)
@@ -1241,6 +1374,16 @@ async function saveMaintenance(req, res, id = null) {
   const paid = payments.reduce((sum,p) => sum + p.amount, 0);
   if (Math.abs(paid - cost) > 0.009) return res.status(400).json({ error: 'Payments must equal total cost' });
 
+  // ROCKS has no money of its own. Records that already have a ROCKS share stay editable.
+  const teamId = await getTeamId();
+  const usesTeam = teamId && (payments.some(p => p.userId === teamId && p.amount > 0)
+    || (body.paymentMode === 'Installments' && Number(body.payerId) === teamId));
+  if (usesTeam) {
+    const already = id ? await db.query(`SELECT 1 FROM maintenance_records m WHERE m.id=$1 AND (m.payer_id=$2
+      OR EXISTS (SELECT 1 FROM maintenance_payments mp WHERE mp.maintenance_id=m.id AND mp.user_id=$2))`, [id, teamId]) : { rowCount:0 };
+    if (!already.rowCount) return res.status(400).json({ error: 'ROCKS cannot pay. Split the cost between the members' });
+  }
+
   let plan = null;
   if (body.paymentMode === 'Installments') {
     plan = { count:Number(body.installmentCount), interval:body.installmentInterval, firstDue:body.firstDueDate, payerId:Number(body.payerId) };
@@ -1259,7 +1402,8 @@ async function saveMaintenance(req, res, id = null) {
   } else if (filamentMode === 'new') {
     const total = validNumber(body.spoolGrams, 0.01);
     if (!body.spoolName?.trim() || !body.spoolColor?.trim() || !total) return res.status(400).json({ error: 'Enter the new spool name, color and weight' });
-    const sharers = payments.filter(p => p.amount > 0).map(p => p.userId);
+    const forTeam = body.spoolOwner === 'team' && teamId;
+    const sharers = forTeam ? [teamId] : payments.filter(p => p.amount > 0).map(p => p.userId);
     newSpool = {
       name:body.spoolName.trim(), material:['PLA','PLA+'].includes(body.spoolMaterial) ? body.spoolMaterial : 'PLA',
       color:body.spoolColor.trim(), colorHex:body.spoolColorHex || '#64748b', total,
@@ -1404,18 +1548,19 @@ app.get('/api/statistics', auth, asyncRoute(async (_req, res) => {
     (SELECT type FROM maintenance_records GROUP BY type ORDER BY COUNT(*) DESC LIMIT 1) AS common_type
     FROM maintenance_records`);
   const payments = await db.query(`SELECT u.display_name,COALESCE(SUM(mp.amount),0)::float AS paid FROM users u
-    LEFT JOIN maintenance_payments mp ON mp.user_id=u.id GROUP BY u.id ORDER BY u.id`);
+    LEFT JOIN maintenance_payments mp ON mp.user_id=u.id GROUP BY u.id
+    HAVING NOT u.is_team OR SUM(mp.amount)>0 ORDER BY u.id`);
   const top = await db.query(`SELECT
     (SELECT filament_name FROM print_history WHERE filament_name IS NOT NULL GROUP BY filament_name ORDER BY COUNT(*) DESC LIMIT 1) AS filament,
     (SELECT filament_color FROM print_history WHERE filament_color IS NOT NULL GROUP BY filament_color ORDER BY COUNT(*) DESC LIMIT 1) AS color,
-    (SELECT u.display_name FROM users u JOIN print_history h ON h.owner_id=u.id GROUP BY u.id ORDER BY COUNT(*) DESC LIMIT 1) AS active_user`);
+    (SELECT u.display_name FROM users u JOIN print_history h ON h.owner_id=u.id WHERE NOT u.is_team GROUP BY u.id ORDER BY COUNT(*) DESC LIMIT 1) AS active_user`);
   res.json({ users:users.rows, global:global.rows[0], maintenance:maintenance.rows[0], payments:payments.rows, top:top.rows[0] });
 }));
 
 app.post('/api/admin/transfer', auth, adminOnly, asyncRoute(async (req,res) => {
   const targetId = Number(req.body.userId);
   const target = (await db.query('SELECT * FROM users WHERE id=$1', [targetId])).rows[0];
-  if (!target) return res.status(404).json({ error:'User not found' });
+  if (!target || target.is_team) return res.status(404).json({ error:'User not found' });
   const client = await db.getClient();
   try { await client.query('BEGIN');
     await client.query('UPDATE admin_permissions SET user_id=$1,updated_at=NOW() WHERE singleton=TRUE', [targetId]);
@@ -1428,7 +1573,7 @@ app.post('/api/admin/transfer', auth, adminOnly, asyncRoute(async (req,res) => {
 
 app.post('/api/admin/users/:id/reset-password', auth, adminOnly, asyncRoute(async (req,res) => {
   const targetId = Number(req.params.id);
-  const target = (await db.query('SELECT id FROM users WHERE id=$1', [targetId])).rows[0];
+  const target = (await db.query('SELECT id FROM users WHERE id=$1 AND NOT is_team', [targetId])).rows[0];
   if (!target) return res.status(404).json({ error:'User not found' });
   const hash = await bcrypt.hash(DEFAULT_PASSWORD, 12);
   const client = await db.getClient();
@@ -1468,6 +1613,8 @@ app.post('/api/admin/import', auth, adminOnly, asyncRoute(async (req,res) => {
         await client.query(`INSERT INTO ${table} (${quoted}) VALUES (${placeholders})`, columns.map(column => row[column]));
       }
     }
+    // Backups made before ROCKS became the team don't have the flag.
+    await markTeamAccount(client);
     for (const table of ['users','filaments','queue_items','favorites','print_history','filament_logs','notifications','maintenance_records','maintenance_payments','payment_installments','queue_logs']) {
       const serialColumn = table === 'print_history' || table === 'filament_logs' || table === 'notifications' || table === 'maintenance_payments' || table === 'queue_logs' ? 'id' : 'id';
       await client.query(`SELECT setval(pg_get_serial_sequence('${table}','${serialColumn}'), COALESCE((SELECT MAX(id) FROM ${table}),1), TRUE)`);

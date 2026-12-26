@@ -2,8 +2,8 @@ import { useApp } from '../AppContext.jsx';
 import { api } from '../api.js';
 
 export default function TransferForm() {
-  const { t, users, setMe, loadUsers, toast, navigate } = useApp();
-  const candidates = users.filter((u) => !u.is_admin);
+  const { t, members, setMe, loadUsers, toast, navigate } = useApp();
+  const candidates = members.filter((u) => !u.is_admin);
 
   async function handleSubmit(event) {
     event.preventDefault();

@@ -7,7 +7,7 @@ import Icon from '../components/Icon.jsx';
 import QueueForm from '../forms/QueueForm.jsx';
 
 export default function Queue() {
-  const { t, me, users, language, toast, openModal } = useApp();
+  const { t, me, users, team, language, toast, openModal } = useApp();
   const [items, setItems] = useState(null);
   const [search, setSearch] = useState('');
   const [owner, setOwner] = useState('');
@@ -84,7 +84,7 @@ export default function Queue() {
       ) : (
         <div className="list">
           {filtered.map((i) => {
-            const own = i.owner_id === me.id;
+            const own = i.owner_id === me.id || i.owner_id === team?.id;
             const pending = i.status === 'Pending';
             const position = pendingIds.indexOf(i.id) + 1;
             const canEdit = pending && (own || me.is_admin);
