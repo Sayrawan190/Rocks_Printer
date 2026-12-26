@@ -414,6 +414,9 @@ label:has(> input[required], > select[required], > textarea[required]) > span:fi
   -webkit-overflow-scrolling: touch;
   padding: 4px 18px calc(20px + var(--safe-bottom));
   display: grid; gap: 14px; align-content: start;
+  /* Rows keep their full height so the body scrolls. With auto rows, a child that has
+     `overflow: hidden` (e.g. .settings-list) is squeezed to fit and its last rows get cut off. */
+  grid-auto-rows: max-content;
 }
 .sheet .panel { background: var(--surface-2); }
 
@@ -738,6 +741,16 @@ input.filter-chip { padding: 0 12px; font-size: 0.82rem; }
 .split-legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .split-legend span::before { content: ""; width: 8px; height: 8px; border-radius: 3px; }
 .split-legend b { color: var(--text); }
+.usage-panel { margin-bottom: 14px; }
+.usage-head { display: grid; gap: 3px; }
+.usage-head h3 { font-size: 1.02rem; font-weight: 720; }
+.usage-head p { font-size: 0.8rem; }
+.usage-list { display: grid; gap: 16px; margin: 4px 0 0; padding: 0; list-style: none; }
+.usage-list .lc-main { gap: 7px; }
+.usage-row { display: flex; align-items: baseline; gap: 10px; }
+.usage-row .muted { margin-inline-end: auto; font-size: 0.8rem; }
+.usage-row strong { font-size: 1.05rem; font-weight: 780; }
+.usage-panel > .item-meta { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .perf-rate { color: var(--gold); font-size: 0.95rem; font-weight: 780; }
 .user-perf .lc-main { gap: 8px; }
 

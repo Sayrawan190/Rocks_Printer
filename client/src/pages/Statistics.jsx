@@ -19,6 +19,13 @@ export default function Statistics() {
   const c = dash.cards;
   const total = Number(d.global.total) || 0;
   const share = (n) => (total ? (Number(n) / total) * 100 : 0);
+  const totalMinutes = Number(d.global.print_minutes) || 0;
+  const usage = d.users
+    .map((u) => ({ ...u, percent: totalMinutes ? (u.print_minutes / totalMinutes) * 100 : 0 }))
+    .sort((a, b) => b.print_minutes - a.print_minutes);
+  const printTime = (minutes) => (minutes < 60
+    ? `${fmtNum(minutes, language)} ${t('minutes')}`
+    : `${fmtNum(minutes / 60, language, 1)} ${t('hours')}`);
 
   return (
     <>
@@ -40,6 +47,29 @@ export default function Statistics() {
           <span className="bad">{t('failedPrints')} <b>{fmtNum(d.global.failed, language)}</b></span>
           <span className="warn">{t('canceledPrints')} <b>{fmtNum(d.global.canceled, language)}</b></span>
         </div>
+      </section>
+
+      <section className="panel usage-panel">
+        <div className="usage-head">
+          <h3>{t('printerUsage')}</h3>
+          <p className="muted">{t('printerUsageHint')}</p>
+        </div>
+        <ul className="usage-list">
+          {usage.map((u) => (
+            <li key={u.id} className="lc-row">
+              <Avatar name={u.display_name} />
+              <div className="lc-main">
+                <div className="usage-row">
+                  <b>{u.display_name}</b>
+                  <span className="muted">{printTime(u.print_minutes)}</span>
+                  <strong dir="ltr">{fmtNum(u.percent, language, 1)}%</strong>
+                </div>
+                <div className="progress" aria-hidden="true"><span style={{ width: `${u.percent}%` }} /></div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <SummaryRow label={t('totalPrintTime')} value={printTime(totalMinutes)} />
       </section>
 
       <div className="stats-grid">

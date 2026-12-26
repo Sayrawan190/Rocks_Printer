@@ -1389,14 +1389,15 @@ app.get('/api/statistics', auth, asyncRoute(async (_req, res) => {
   const users = await db.query(`SELECT u.id,u.display_name,
     COUNT(h.*)::int AS total_prints,COUNT(h.*) FILTER(WHERE h.result='Completed')::int AS successful,
     COUNT(h.*) FILTER(WHERE h.result='Failed')::int AS failed,COUNT(h.*) FILTER(WHERE h.result='Canceled')::int AS canceled,
-    COALESCE(SUM(h.grams),0)::float AS grams,
+    COALESCE(SUM(h.grams),0)::float AS grams,COALESCE(SUM(h.duration_minutes),0)::int AS print_minutes,
     ROUND(COALESCE(100.0*COUNT(h.*) FILTER(WHERE h.result='Completed')/NULLIF(COUNT(h.*),0),0),1)::float AS success_rate,
     (SELECT COUNT(*) FROM favorites WHERE owner_id=u.id)::int AS favorite_count,
     (SELECT COUNT(*) FROM queue_items WHERE owner_id=u.id AND status IN ('Pending','Printing'))::int AS queue_count
     FROM users u LEFT JOIN print_history h ON h.owner_id=u.id GROUP BY u.id ORDER BY u.id`);
   const global = await db.query(`SELECT COUNT(*)::int AS total,
     COUNT(*) FILTER(WHERE result='Completed')::int AS successful,COUNT(*) FILTER(WHERE result='Failed')::int AS failed,
-    COUNT(*) FILTER(WHERE result='Canceled')::int AS canceled,COALESCE(SUM(grams),0)::float AS grams FROM print_history`);
+    COUNT(*) FILTER(WHERE result='Canceled')::int AS canceled,COALESCE(SUM(grams),0)::float AS grams,
+    COALESCE(SUM(duration_minutes),0)::int AS print_minutes FROM print_history`);
   const maintenance = await db.query(`SELECT COALESCE(SUM(total_cost),0)::float AS total_cost,
     COUNT(*) FILTER(WHERE type='Repair')::int AS repairs,COUNT(*) FILTER(WHERE type='Upgrade')::int AS upgrades,
     COUNT(*) FILTER(WHERE type='Purchased Part')::int AS parts,

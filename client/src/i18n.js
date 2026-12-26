@@ -66,6 +66,7 @@ export const extraWords = {
     undo: 'Undo', awaitingConfirm: 'Awaiting confirmation', paidLabel: 'Received', overdue: 'Late', dueToday: 'Due today',
     paidDirect: 'Paid the store', remainingOwed: 'Still owed',
     costCalculator: 'Cost calculator', costCalculatorHint: 'Estimate what a print will cost before adding it to the queue.',
+    printerUsage: 'Printer usage by person', printerUsageHint: 'Share of total print time, including failed and canceled prints.', totalPrintTime: 'Total print time', hours: 'hours',
     costEstimateEmpty: 'Pick a filament and enter the grams and duration to see the cost.', addToQueue: 'Add to queue'
   },
   ar: {
@@ -104,6 +105,7 @@ export const extraWords = {
     undo: 'تراجع', awaitingConfirm: 'بانتظار تأكيد الاستلام', paidLabel: 'تم الاستلام', overdue: 'متأخر', dueToday: 'اليوم',
     paidDirect: 'دفع للمتجر', remainingOwed: 'المتبقي عليه',
     costCalculator: 'حاسبة التكلفة', costCalculatorHint: 'احسب كم بتكلف الطباعة قبل ما تضيفها للطابور.',
+    printerUsage: 'استهلاك الطابعة لكل مستخدم', printerUsageHint: 'النسبة من إجمالي وقت الطباعة، وتشمل الطبعات الفاشلة والملغاة.', totalPrintTime: 'إجمالي وقت الطباعة', hours: 'ساعة',
     costEstimateEmpty: 'اختر الفيلمنت واكتب الجرامات والمدة عشان تطلع لك التكلفة.', addToQueue: 'أضفها للطابور'
   }
 };
