@@ -60,6 +60,35 @@ services:
     networks:
       - app-network
 
+  backup:
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      PGHOST: database
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-print_hub}
+      PGUSER: ${POSTGRES_USER:-print_hub}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Dokploy}
+    volumes:
+      # A host folder, not a Docker volume, so backups survive deleting the volumes.
+      - ${BACKUP_HOST_DIR:-/var/backups/print-hub}:/backups
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      # Unhealthy when the newest backup is 8 days old or more.
+      test: ["CMD-SHELL", "find /backups -name 'print_hub-*.dump' -mtime -8 | grep -q ."]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 2m
+    networks:
+      - app-network
+
 volumes:
   postgres-data:
   uploads-data:
